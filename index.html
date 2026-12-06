@@ -106,7 +106,7 @@
   }
   .etiqueta small{color:var(--texto-tenue); font-weight:400; margin-left:5px; font-size:10.5px;}
   .celda{
-    aspect-ratio:1/1; min-height:30px;
+    aspect-ratio:1/1; min-height:26px;
     background:var(--celda); border:1px solid var(--celda-borde); border-radius:6px;
     cursor:pointer; user-select:none; -webkit-user-select:none; touch-action:manipulation;
     display:flex; align-items:center; justify-content:center;
@@ -134,6 +134,9 @@
   .btn:hover{border-color:var(--dorado-suave);}
   .btn-patron{width:38px; height:38px; padding:0; font-family:ui-monospace, Consolas, monospace; font-size:14px;}
   .btn-patron.activo{background:var(--morado); border-color:var(--morado-claro); color:#fff; box-shadow:inset 0 0 0 1px var(--dorado);}
+  .btn-patron.origen{border-color:var(--dorado); box-shadow:0 0 0 2px var(--dorado); background:var(--panel-2); color:var(--dorado);}
+  .btn.modo-activo{background:var(--morado); border-color:var(--morado-claro); color:#fff;}
+  .aviso-copia{font-size:12.5px; color:var(--dorado); font-weight:600;}
   .separador{flex:1;}
 
   /* ---------- Pads ---------- */
@@ -142,23 +145,46 @@
   }
   .pad{
     aspect-ratio:1/1; border-radius:9px; cursor:pointer; user-select:none; -webkit-user-select:none;
-    touch-action:manipulation; border:1px solid var(--celda-borde);
+    touch-action:manipulation; border:1px solid var(--celda-borde); min-width:0;
     background:var(--celda); color:var(--texto);
     display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
     padding:4px; text-align:center; transition:transform .04s, background .04s;
   }
-  .pad .nombre{font-size:11px; font-weight:700; line-height:1.15;}
+  .pad .nombre{font-size:11px; font-weight:700; line-height:1.15; overflow-wrap:anywhere;}
   .pad .tecla{
     font-family:ui-monospace, Consolas, monospace; font-size:10px; color:var(--texto-tenue);
     border:1px solid var(--borde); border-radius:4px; padding:0 4px; background:rgba(0,0,0,.35);
   }
   .pad.percusion{background:#2a1e40;}
+  .pad.voz{background:#2e2118; border-color:var(--dorado-suave);}
+  .pad.voz .nombre{color:var(--dorado);}
   .pad.nota{background:#1d1729;}
   .pad.nota .nombre{color:var(--texto-tenue); font-weight:600;}
   .pad.raiz{border-color:var(--dorado-suave);}
   .pad.raiz .nombre{color:var(--dorado);}
   .pad.disparado{background:var(--dorado) !important; color:#191104; transform:scale(.94);}
   .pad.disparado .nombre, .pad.disparado .tecla{color:#191104; border-color:#191104;}
+
+  /* ---------- Panel de voces ---------- */
+  .panel-voces{
+    background:var(--panel); border:1px solid var(--borde); border-radius:10px;
+    padding:14px 16px; margin-bottom:14px;
+  }
+  .panel-voces h2{font-size:15px; letter-spacing:.4px;}
+  .panel-voces h2 small{
+    display:block; color:var(--texto-tenue); font-weight:400; font-size:12px;
+    margin-top:4px; line-height:1.5;
+  }
+  .fila-voz{
+    display:flex; flex-wrap:wrap; align-items:center; gap:10px;
+    padding:8px 0; border-top:1px solid var(--borde);
+  }
+  .nombre-voz{font-weight:700; font-size:13.5px; min-width:70px;}
+  .estado-voz{color:var(--texto-tenue); font-size:12.5px; flex:1; min-width:130px;}
+  .botones-voz{display:flex; gap:6px;}
+  .btn[disabled]{opacity:.45; cursor:default;}
+  .btn[disabled]:hover{border-color:var(--borde);}
+  .aviso-voces{color:var(--dorado); font-size:12.5px; margin-top:8px; line-height:1.5;}
 
   footer{margin-top:18px; color:var(--texto-tenue); font-size:12px; text-align:center; line-height:1.6;}
   footer .firma{color:var(--dorado);}
@@ -180,7 +206,7 @@
   <header>
     <div class="titulo">
       <h1>VIBE<span class="caja">CAJA</span></h1>
-      <p>Groovebox programable: se toca como se programa. Todo el sonido se sintetiza en tu navegador, sin muestras.</p>
+      <p>Groovebox programable: 24 instrumentos sintetizados y 4 voces que grabas con tu micrófono. Todo suena en tu navegador, sin muestras de fábrica.</p>
     </div>
     <div class="transporte">
       <button id="btnPlay" class="btn-play">▶ Reproducir</button>
@@ -223,12 +249,27 @@
     <button class="pestana" data-vista="pads">Modo Pads</button>
   </nav>
 
+  <!-- ================= MIS VOCES ================= -->
+  <section class="panel-voces">
+    <h2>🎙 Mis voces
+      <small>Graba hasta 4 segundos por voz con tu micrófono y úsala como un instrumento más:
+      suena en su pad y en su fila del secuenciador (máximo 2 s por paso).
+      Las grabaciones se guardan en este navegador y nadie más las escucha.</small>
+    </h2>
+    <div id="listaVoces"></div>
+    <p class="aviso-voces oculta" id="avisoVoces"></p>
+  </section>
+
   <!-- ================= SECUENCIADOR ================= -->
   <section id="vista-secuenciador" class="vista">
     <p class="ayuda">
-      Haz clic en una celda para activarla. En las pistas de batería cada clic enciende o apaga;
-      en <b>Bajo</b>, <b>Melodía</b> y <b>Acorde</b> cada clic <b>sube un grado de la escala</b>
-      (1, 2, 3…) y al pasar del último vuelve a apagarse. El color se intensifica con el grado.
+      Haz clic en una celda para activarla. En las pistas de batería y percusión cada clic enciende o apaga;
+      en <b>Bajo</b>, <b>Melodía</b>, <b>Acorde</b>, <b>Bajo sub</b>, <b>Pluck</b> y <b>Stab</b> cada clic
+      <b>sube un grado de la escala</b> (1, 2, 3…) y al pasar del último vuelve a apagarse.
+      El color se intensifica con el grado.
+      Las filas <b>Voz 1–4</b> suenan con lo que grabes en el panel «Mis voces» de arriba.
+      Con <b>Copiar</b> duplicas cualquier patrón sobre otra ranura: pulsa Copiar, elige el patrón
+      <b>origen</b> y luego el <b>destino</b> (el destino se sobrescribe, con confirmación).
       El patrón 1 ya trae un ritmo puesto: dale a <b>Reproducir</b>.
     </p>
     <div class="rejilla-scroll">
@@ -239,7 +280,9 @@
         <span class="rotulo">Patrón</span>
       </div>
       <div class="separador"></div>
+      <span class="aviso-copia oculta" id="avisoCopia"></span>
       <div class="grupo-botones">
+        <button class="btn" id="btnCopiar">📋 Copiar</button>
         <button class="btn" id="btnAleatorio">🎲 Aleatorio</button>
         <button class="btn" id="btnLimpiar">Limpiar</button>
         <button class="btn" id="btnExportar">Exportar JSON</button>
@@ -252,9 +295,11 @@
   <!-- ================= PADS ================= -->
   <section id="vista-pads" class="vista oculta">
     <p class="ayuda">
-      Retícula de 64 pads: las dos primeras filas son <b>percusión</b> y el resto son <b>notas de la escala</b>
-      en dos octavas, de grave a agudo. Tócalos con el ratón, el dedo o el <b>teclado físico</b>
-      (la tecla de cada pad está escrita en su esquina). Cambia la escala arriba y los pads se reordenan.
+      Retícula de 64 pads: los primeros 28 son los <b>instrumentos</b> del secuenciador
+      (24 sintetizados y tus <b>4 voces</b>; los melódicos suenan en la tónica)
+      y el resto son <b>notas de la escala</b>, de grave a agudo.
+      Tócalos con el ratón, el dedo o el <b>teclado físico</b>
+      (la tecla de cada pad está escrita en su esquina). Cambia la escala arriba y los pads de notas se reordenan.
     </p>
     <div class="rejilla-pads" id="rejillaPads"></div>
   </section>
@@ -286,16 +331,40 @@ const RAIZ = 57;                 // La3 (A3) como tónica de referencia
 const NOMBRES_NOTA = ['Do','Do♯','Re','Re♯','Mi','Fa','Fa♯','Sol','Sol♯','La','La♯','Si'];
 const PASOS = 16;
 
-/* Las 8 pistas: 'ritmo' = encendido/apagado; 'melodica' = clic cicla el grado. */
+/* Las 28 pistas: 24 sintetizadas + 4 voces grabables con micrófono.
+   'ritmo' y 'voz' = encendido/apagado; 'melodica' = clic cicla el grado.
+   Las 8 primeras son las originales de la v1 y las 24 primeras conservan
+   el orden de la v2 (mismo orden: los patrones guardados se migran por
+   posición de fila, rellenando con filas vacías al final). */
 const PISTAS = [
   { id:'bombo',   nombre:'Bombo',          detalle:'ritmo',   tipo:'ritmo'    },
   { id:'caja',    nombre:'Caja',           detalle:'ritmo',   tipo:'ritmo'    },
-  { id:'chat',    nombre:'Contratiempo',   detalle:'cerrado', tipo:'ritmo'    },
+  { id:'chat',    nombre:'Contratiempo',   detalle:'cerrado', tipo:'ritmo', corto:'Contrat.' },
   { id:'ohat',    nombre:'Platillo',       detalle:'abierto', tipo:'ritmo'    },
   { id:'bajo',    nombre:'Bajo',           detalle:'grados',  tipo:'melodica' },
   { id:'melodia', nombre:'Melodía',        detalle:'grados',  tipo:'melodica' },
   { id:'acorde',  nombre:'Acorde',         detalle:'grados',  tipo:'melodica' },
-  { id:'perc',    nombre:'Percusión',      detalle:'clave',   tipo:'ritmo'    }
+  { id:'perc',    nombre:'Percusión',      detalle:'clave',   tipo:'ritmo'    },
+  { id:'bombo808',nombre:'Bombo 808',      detalle:'sub',     tipo:'ritmo'    },
+  { id:'rim',     nombre:'Rimshot',        detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'shaker',  nombre:'Shaker',         detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'pandero', nombre:'Pandero',        detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'cencerro',nombre:'Cencerro',       detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'congaA',  nombre:'Conga alta',     detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'congaB',  nombre:'Conga baja',     detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'bongo',   nombre:'Bongo',          detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'claves',  nombre:'Claves',         detalle:'madera',  tipo:'ritmo'    },
+  { id:'guiro',   nombre:'Güiro',          detalle:'raspado', tipo:'ritmo'    },
+  { id:'maraca',  nombre:'Maraca',         detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'aplauso', nombre:'Aplauso',        detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'crash',   nombre:'Crash',          detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'sub',     nombre:'Bajo sub',       detalle:'grados',  tipo:'melodica' },
+  { id:'pluck',   nombre:'Pluck',          detalle:'grados',  tipo:'melodica' },
+  { id:'stab',    nombre:'Stab',           detalle:'grados',  tipo:'melodica' },
+  { id:'voz1',    nombre:'Voz 1',          detalle:'micrófono', tipo:'voz'    },
+  { id:'voz2',    nombre:'Voz 2',          detalle:'micrófono', tipo:'voz'    },
+  { id:'voz3',    nombre:'Voz 3',          detalle:'micrófono', tipo:'voz'    },
+  { id:'voz4',    nombre:'Voz 4',          detalle:'micrófono', tipo:'voz'    }
 ];
 const INDICE_PISTA = Object.fromEntries(PISTAS.map((p, i) => [p.id, i]));
 
@@ -319,6 +388,15 @@ function patronEjemplo() {
   poner('melodia', [[0,5],[3,4],[6,3],[10,4],[12,5]]);
   poner('acorde',  [[0,1],[8,4]]);
   poner('perc',    [[3,1],[6,1],[11,1],[14,1]]);
+  // Capa nueva (v2): adornos latinos y apoyo grave sobre la misma base.
+  poner('bombo808',[[0,1],[8,1]]);
+  poner('rim',     [[12,1]]);
+  poner('shaker',  [[2,1],[6,1],[10,1],[14,1]]);
+  poner('cencerro',[[0,1],[3,1],[6,1],[8,1],[11,1],[14,1]]);
+  poner('congaA',  [[7,1],[10,1]]);
+  poner('congaB',  [[4,1],[12,1]]);
+  poner('sub',     [[0,1],[8,1],[12,4]]);
+  poner('pluck',   [[4,3],[11,2],[14,4]]);
   return p;
 }
 
@@ -335,14 +413,34 @@ function guardar() {
   try { localStorage.setItem(CLAVE_GUARDADO, JSON.stringify(estado)); } catch (e) { /* almacenamiento no disponible */ }
 }
 
+/* Migración de formatos: un patrón de la v1 trae 8 filas; se rellena con
+   filas vacías hasta las 24 actuales conservando las suyas por posición.
+   También saneamos el largo de cada fila a 16 pasos. */
+function normalizarPatron(p) {
+  return PISTAS.map((_, i) => {
+    const fila = Array.isArray(p) && Array.isArray(p[i]) ? p[i] : [];
+    const nueva = new Array(PASOS).fill(0);
+    for (let s = 0; s < PASOS; s++) nueva[s] = +fila[s] || 0;
+    return nueva;
+  });
+}
+function normalizarPatrones(lista) {
+  const salida = [];
+  for (let i = 0; i < 8; i++)
+    salida.push(normalizarPatron(Array.isArray(lista) ? lista[i] : null));
+  return salida;
+}
+
 function cargar() {
   try {
     const crudo = localStorage.getItem(CLAVE_GUARDADO);
     if (!crudo) return;
     const datos = JSON.parse(crudo);
-    if (datos && Array.isArray(datos.patrones) && datos.patrones.length === 8 &&
-        datos.patrones.every(p => Array.isArray(p) && p.length === PISTAS.length)) {
-      estado = Object.assign(estadoPorDefecto(), datos);
+    if (datos && Array.isArray(datos.patrones) && datos.patrones.length > 0) {
+      estado = Object.assign(estadoPorDefecto(), datos, {
+        patrones: normalizarPatrones(datos.patrones)
+      });
+      if (!(estado.patronActual >= 0 && estado.patronActual < 8)) estado.patronActual = 0;
     }
   } catch (e) { /* si el guardado está corrupto, se arranca de fábrica */ }
 }
@@ -370,9 +468,12 @@ let ecoEnvio = null;      // bus de eco para la melodía
 let buferRuido = null;    // búfer de ruido blanco reutilizable
 
 function asegurarAudio() {
-  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
-  const AC = window.AudioContext || window.webkitAudioContext;
-  actx = new AC();
+  if (!actx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    actx = new AC();
+  }
+  if (actx.state === 'suspended') actx.resume();
+  if (master) return;   // la cadena ya está construida
 
   master = actx.createGain();
   master.gain.value = estado.volumen;
@@ -485,12 +586,6 @@ function tocarPercusion(t) { // clave: chasquido corto y seco
 }
 
 /* Sonidos extra para los pads de percusión */
-function tocarTom(t, midi) {
-  const o = oscilador('sine', midiAFrecuencia(midi) * 1.4, t);
-  o.frequency.exponentialRampToValueAtTime(midiAFrecuencia(midi), t + 0.09);
-  const g = envolvente(t, 0.6, 0.22);
-  o.connect(g); o.start(t); o.stop(t + 0.26);
-}
 function tocarShaker(t) {
   const ruido = fuenteRuido(t, 0.11);
   const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 6300; f.Q.value = 1.1;
@@ -529,6 +624,99 @@ function tocarRim(t) {
   o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.04);
 }
 
+/* --- Instrumentos nuevos de la v2 (pistas 9–24) --- */
+function tocarBombo808(t) { // bombo largo y grave, con caída de tono suave
+  const o = oscilador('sine', 120, t);
+  o.frequency.exponentialRampToValueAtTime(40, t + 0.28);
+  const g = envolvente(t, 0.95, 0.5);
+  o.connect(g); o.start(t); o.stop(t + 0.55);
+}
+function tocarPandero(t) { // golpe de parche + cascabeles metálicos
+  const ruido = fuenteRuido(t, 0.1);
+  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 6800; f.Q.value = 0.9;
+  const g = envolvente(t, 0.4, 0.1);
+  ruido.connect(f); f.connect(g);
+  [5230, 6710].forEach(fr => {
+    const o = oscilador('square', fr, t);
+    const fb = actx.createBiquadFilter(); fb.type = 'bandpass'; fb.frequency.value = fr; fb.Q.value = 18;
+    const gb = envolvente(t, 0.10, 0.07);
+    o.connect(fb); fb.connect(gb); o.start(t); o.stop(t + 0.09);
+  });
+}
+function tocarConga(t, frec) { // membrana con ataque de ruido breve
+  const o = oscilador('sine', frec * 1.35, t);
+  o.frequency.exponentialRampToValueAtTime(frec, t + 0.06);
+  const g = envolvente(t, 0.55, 0.19);
+  o.connect(g); o.start(t); o.stop(t + 0.22);
+  const ruido = fuenteRuido(t, 0.02);
+  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = frec * 3; f.Q.value = 1.2;
+  const g2 = envolvente(t, 0.18, 0.02);
+  ruido.connect(f); f.connect(g2);
+}
+function tocarBongo(t) { // más agudo y corto que la conga
+  const o = oscilador('sine', 560, t);
+  o.frequency.exponentialRampToValueAtTime(430, t + 0.04);
+  const g = envolvente(t, 0.45, 0.09);
+  o.connect(g); o.start(t); o.stop(t + 0.11);
+}
+function tocarClaves(t) { // madera más brillante que la clave original
+  const o = oscilador('square', 2450, t);
+  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2450; f.Q.value = 10;
+  const g = envolvente(t, 0.38, 0.045);
+  o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.06);
+}
+function tocarGuiro(t) { // raspado: ráfaga de chasquidos con el filtro subiendo
+  const golpes = 11;
+  for (let k = 0; k < golpes; k++) {
+    const tk = t + k * 0.02;
+    const ruido = fuenteRuido(tk, 0.016);
+    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 3;
+    f.frequency.value = 1300 + k * 130;
+    const g = envolvente(tk, 0.20, 0.016);
+    ruido.connect(f); f.connect(g);
+  }
+}
+function tocarMaraca(t) { // sacudida suave de ida y vuelta, más larga que el shaker
+  const ruido = fuenteRuido(t, 0.17);
+  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 5400; f.Q.value = 1.0;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.26, t + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.10, t + 0.09);
+  g.gain.exponentialRampToValueAtTime(0.20, t + 0.12);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+  ruido.connect(f); f.connect(g); g.connect(master);
+}
+function tocarSub(t, midi) { // subgrave casi puro, una octava bajo el bajo
+  const o = oscilador('sine', midiAFrecuencia(midi), t);
+  const o2 = oscilador('triangle', midiAFrecuencia(midi), t);
+  const g2 = actx.createGain(); g2.gain.value = 0.25;
+  const g = envolvente(t, 0.6, 0.3);
+  o.connect(g); o2.connect(g2); g2.connect(g);
+  o.start(t); o.stop(t + 0.34); o2.start(t); o2.stop(t + 0.34);
+}
+function tocarPluck(t, midi) { // cuerda pulsada: brillo que se apaga rápido
+  const frec = midiAFrecuencia(midi);
+  const o = oscilador('triangle', frec, t);
+  const o2 = oscilador('square', frec, t);
+  const g2 = actx.createGain(); g2.gain.value = 0.3;
+  const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 2;
+  f.frequency.setValueAtTime(3200, t);
+  f.frequency.exponentialRampToValueAtTime(420, t + 0.14);
+  const g = envolvente(t, 0.34, 0.17);
+  o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g);
+  o.start(t); o.stop(t + 0.2); o2.start(t); o2.stop(t + 0.2);
+}
+function tocarStab(t, grado) { // acorde corto y brillante, tipo golpe de metales
+  [grado, grado + 2, grado + 4].forEach(gd => {
+    const o = oscilador('sawtooth', midiAFrecuencia(midiDeGrado(RAIZ - 12, gd)), t);
+    const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2800;
+    const g = envolvente(t, 0.11, 0.16);
+    o.connect(f); f.connect(g);
+    o.start(t); o.stop(t + 0.2);
+  });
+}
+
 /* Dispara la pista indicada según el valor de su celda. */
 function dispararPista(indicePista, valor, t) {
   if (valor <= 0) return;
@@ -541,8 +729,176 @@ function dispararPista(indicePista, valor, t) {
     case 'melodia': tocarMelodia(t, midiDeGrado(RAIZ, valor)); break;
     case 'acorde':  tocarAcorde(t, valor); break;
     case 'perc':    tocarPercusion(t); break;
+    case 'bombo808':tocarBombo808(t); break;
+    case 'rim':     tocarRim(t); break;
+    case 'shaker':  tocarShaker(t); break;
+    case 'pandero': tocarPandero(t); break;
+    case 'cencerro':tocarCencerro(t); break;
+    case 'congaA':  tocarConga(t, 290); break;
+    case 'congaB':  tocarConga(t, 205); break;
+    case 'bongo':   tocarBongo(t); break;
+    case 'claves':  tocarClaves(t); break;
+    case 'guiro':   tocarGuiro(t); break;
+    case 'maraca':  tocarMaraca(t); break;
+    case 'aplauso': tocarAplauso(t); break;
+    case 'crash':   tocarCrash(t); break;
+    case 'sub':     tocarSub(t, midiDeGrado(RAIZ - 36, valor)); break;
+    case 'pluck':   tocarPluck(t, midiDeGrado(RAIZ, valor)); break;
+    case 'stab':    tocarStab(t, valor); break;
+    case 'voz1':    tocarVoz(t, 0); break;
+    case 'voz2':    tocarVoz(t, 1); break;
+    case 'voz3':    tocarVoz(t, 2); break;
+    case 'voz4':    tocarVoz(t, 3); break;
   }
 }
+/* =====================================================================
+   MIS VOCES — 4 muestras grabables con el micrófono.
+   Cada muestra se guarda como Blob en IndexedDB (base 'vibecaja',
+   almacén 'muestras') para sobrevivir recargas, y se decodifica a
+   AudioBuffer para sonar dentro del mismo motor de pasos. Al dispararse
+   en un paso suena como máximo 2 s, para no desbordar el patrón.
+   ===================================================================== */
+const DUR_MAX_GRABACION = 4;   // segundos por grabación
+const DUR_MAX_PASO = 2;        // segundos de muestra por paso
+const muestrasVoz = [null, null, null, null];   // AudioBuffer decodificado
+const blobsVoz = [null, null, null, null];      // Blob (recién grabado o restaurado)
+let grabando = -1;               // voz en grabación (-1 = ninguna)
+let grabadora = null, flujoMic = null, trozosGrab = [], paradaAuto = null;
+
+function tocarVoz(t, n) {
+  const buf = muestrasVoz[n];
+  if (!buf || !master) return;
+  const src = actx.createBufferSource(); src.buffer = buf;
+  const g = actx.createGain(); g.gain.value = 0.9;
+  src.connect(g); g.connect(master);
+  src.start(t, 0, DUR_MAX_PASO);
+}
+
+/* --- Persistencia en IndexedDB (si el navegador la ofrece) --- */
+function abrirBD() {
+  return new Promise((res, rej) => {
+    if (!window.indexedDB) { rej(new Error('sin IndexedDB')); return; }
+    const pet = indexedDB.open('vibecaja', 1);
+    pet.onupgradeneeded = () => pet.result.createObjectStore('muestras');
+    pet.onsuccess = () => res(pet.result);
+    pet.onerror = () => rej(pet.error);
+  });
+}
+async function guardarMuestraBD(n, blob) {
+  try {
+    const bd = await abrirBD();
+    bd.transaction('muestras', 'readwrite').objectStore('muestras').put(blob, 'voz' + (n + 1));
+  } catch (e) { /* sin IndexedDB la muestra vive solo en memoria */ }
+}
+async function cargarMuestrasBD() {
+  try {
+    const bd = await abrirBD();
+    for (let n = 0; n < 4; n++) {
+      const blob = await new Promise(res => {
+        const pet = bd.transaction('muestras').objectStore('muestras').get('voz' + (n + 1));
+        pet.onsuccess = () => res(pet.result || null);
+        pet.onerror = () => res(null);
+      });
+      if (blob) { blobsVoz[n] = blob; await decodificarMuestra(n); }
+    }
+  } catch (e) { /* sin persistencia disponible: se arranca sin muestras */ }
+}
+async function decodificarMuestra(n) {
+  const blob = blobsVoz[n];
+  if (!blob) return;
+  try {
+    if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; actx = new AC(); }
+    muestrasVoz[n] = await actx.decodeAudioData(await blob.arrayBuffer());
+  } catch (e) { muestrasVoz[n] = null; /* muestra ilegible: se ignora */ }
+  actualizarFilaVoz(n);
+}
+
+/* --- Grabación --- */
+async function alternarGrabacion(n) {
+  if (grabando === n) { detenerGrabacion(); return; }
+  if (grabando >= 0) return;   // una grabación a la vez
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    ponerEstadoVoz(n, 'Este navegador no soporta grabación de audio.');
+    return;
+  }
+  try {
+    flujoMic = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    ponerEstadoVoz(n, 'Micrófono no disponible o permiso denegado.');
+    return;
+  }
+  asegurarAudio();
+  trozosGrab = [];
+  grabadora = new MediaRecorder(flujoMic);
+  grabadora.ondataavailable = ev => { if (ev.data && ev.data.size) trozosGrab.push(ev.data); };
+  grabadora.onstop = () => finalizarGrabacion(n);
+  grabadora.start();
+  grabando = n;
+  ponerEstadoVoz(n, '● Grabando… habla ahora (máx. 4 s)');
+  actualizarBotonesVoz();
+  paradaAuto = setTimeout(detenerGrabacion, DUR_MAX_GRABACION * 1000);
+}
+function detenerGrabacion() {
+  if (grabadora && grabadora.state !== 'inactive') grabadora.stop();
+}
+async function finalizarGrabacion(n) {
+  clearTimeout(paradaAuto);
+  grabando = -1;
+  if (flujoMic) { flujoMic.getTracks().forEach(pista => pista.stop()); flujoMic = null; }
+  const blob = new Blob(trozosGrab, { type: (grabadora && grabadora.mimeType) || 'audio/webm' });
+  blobsVoz[n] = blob;
+  guardarMuestraBD(n, blob);
+  await decodificarMuestra(n);
+  actualizarBotonesVoz();
+}
+
+/* --- Interfaz del panel de voces --- */
+const listaVoces = document.getElementById('listaVoces');
+const avisoVoces = document.getElementById('avisoVoces');
+const filasVozDOM = [];
+
+function construirVoces() {
+  const soporta = !!(navigator.mediaDevices && window.MediaRecorder);
+  for (let n = 0; n < 4; n++) {
+    const fila = document.createElement('div');
+    fila.className = 'fila-voz';
+    fila.innerHTML = `<span class="nombre-voz">🎙 Voz ${n + 1}</span>
+      <span class="estado-voz">Sin grabar</span>
+      <span class="botones-voz">
+        <button class="btn btn-grabar">Grabar</button>
+        <button class="btn btn-escuchar" disabled>▶ Escuchar</button>
+      </span>`;
+    const btnG = fila.querySelector('.btn-grabar');
+    const btnE = fila.querySelector('.btn-escuchar');
+    btnG.addEventListener('click', () => alternarGrabacion(n));
+    btnE.addEventListener('click', () => { asegurarAudio(); tocarVoz(actx.currentTime, n); });
+    if (!soporta) btnG.disabled = true;
+    listaVoces.appendChild(fila);
+    filasVozDOM.push({ estado: fila.querySelector('.estado-voz'), btnG, btnE });
+  }
+  if (!soporta) {
+    avisoVoces.textContent = 'Este navegador no soporta grabación de audio: las voces quedan deshabilitadas, pero el resto de la caja funciona igual.';
+    avisoVoces.classList.remove('oculta');
+  }
+}
+function ponerEstadoVoz(n, texto) {
+  if (filasVozDOM[n]) filasVozDOM[n].estado.textContent = texto;
+}
+function actualizarFilaVoz(n) {
+  if (!filasVozDOM[n]) return;
+  if (grabando !== n) {
+    ponerEstadoVoz(n, muestrasVoz[n] ? `Grabada · ${muestrasVoz[n].duration.toFixed(1)} s` : 'Sin grabar');
+  }
+  actualizarBotonesVoz();
+}
+function actualizarBotonesVoz() {
+  filasVozDOM.forEach((f, n) => {
+    f.btnG.textContent = grabando === n ? '■ Detener' : (muestrasVoz[n] ? 'Regrabar' : 'Grabar');
+    f.btnG.disabled = grabando >= 0 && grabando !== n;
+    f.btnE.disabled = !muestrasVoz[n];
+  });
+}
+
 /* =====================================================================
    SECUENCIADOR — programador con lookahead.
    Un temporizador corto (25 ms) programa las notas con 0.12 s de
@@ -710,27 +1066,78 @@ function alternarCelda(i, s) {
 }
 
 /* =====================================================================
-   PATRONES — 8 ranuras, aleatorio, limpiar, exportar/importar
+   PATRONES — 8 ranuras, copiar, aleatorio, limpiar, exportar/importar
    ===================================================================== */
 const slotsDOM = [];
+const avisoCopia = document.getElementById('avisoCopia');
+const btnCopiar = document.getElementById('btnCopiar');
+/* Copia en dos toques: modoCopia = null | 'origen' | 'destino'. */
+let modoCopia = null;
+let copiaOrigen = null;
+
 function construirSlots() {
   const cont = document.getElementById('slotsPatrones');
   for (let i = 0; i < 8; i++) {
     const b = document.createElement('button');
     b.className = 'btn btn-patron';
     b.textContent = i + 1;
-    b.addEventListener('click', () => {
-      estado.patronActual = i;
-      guardar(); refrescarRejilla(); refrescarSlots();
-    });
+    b.addEventListener('click', () => clicSlot(i));
     cont.appendChild(b);
     slotsDOM.push(b);
   }
   refrescarSlots();
 }
 function refrescarSlots() {
-  slotsDOM.forEach((b, i) => b.classList.toggle('activo', i === estado.patronActual));
+  slotsDOM.forEach((b, i) => {
+    b.classList.toggle('activo', i === estado.patronActual);
+    b.classList.toggle('origen', modoCopia === 'destino' && i === copiaOrigen);
+  });
 }
+
+function clicSlot(i) {
+  if (modoCopia === 'origen') {
+    copiaOrigen = i;
+    modoCopia = 'destino';
+    avisoCopia.textContent = `Origen: patrón ${i + 1}. Ahora pulsa la ranura DESTINO (se sobrescribirá).`;
+    refrescarSlots();
+    return;
+  }
+  if (modoCopia === 'destino') {
+    if (i === copiaOrigen) {
+      avisoCopia.textContent = 'Origen y destino son el mismo: elige otra ranura o pulsa Copiar para cancelar.';
+      return;
+    }
+    if (!confirm(`¿Copiar el patrón ${copiaOrigen + 1} sobre el patrón ${i + 1}? El patrón ${i + 1} se sobrescribirá.`)) return;
+    copiarPatron(copiaOrigen, i);
+    salirModoCopia();
+    return;
+  }
+  estado.patronActual = i;
+  guardar(); refrescarRejilla(); refrescarSlots();
+}
+
+/* Copia profunda: el destino no comparte filas con el origen. */
+function copiarPatron(origen, destino) {
+  estado.patrones[destino] = estado.patrones[origen].map(fila => fila.slice());
+  estado.patronActual = destino;
+  guardar(); refrescarRejilla(); refrescarSlots();
+}
+
+function salirModoCopia() {
+  modoCopia = null; copiaOrigen = null;
+  btnCopiar.classList.remove('modo-activo');
+  avisoCopia.textContent = '';
+  avisoCopia.classList.add('oculta');
+  refrescarSlots();
+}
+btnCopiar.addEventListener('click', () => {
+  if (modoCopia) { salirModoCopia(); return; }
+  modoCopia = 'origen';
+  btnCopiar.classList.add('modo-activo');
+  avisoCopia.textContent = 'Pulsa el patrón ORIGEN que quieres copiar.';
+  avisoCopia.classList.remove('oculta');
+  refrescarSlots();
+});
 
 /* Generador de patrones con densidad sensata: el bombo cae en los
    tiempos fuertes, la caja marca el 2 y el 4, y lo melódico es parco. */
@@ -750,6 +1157,22 @@ function generarAleatorio() {
     if ((par && azar(0.72)) || (!par && azar(0.15))) p[INDICE_PISTA.bajo][s] = gradoAzar();
     if (azar(0.20)) p[INDICE_PISTA.melodia][s] = gradoAzar();
     if (azar(0.16)) p[INDICE_PISTA.perc][s] = 1;
+    // Capa v2: percusión latina y efectos, con densidades parcas.
+    if (fuerte && azar(0.30)) p[INDICE_PISTA.bombo808][s] = 1;
+    if ((s === 4 || s === 12) && azar(0.22)) p[INDICE_PISTA.rim][s] = 1;
+    if (azar(0.45)) p[INDICE_PISTA.shaker][s] = 1;
+    if (!par && azar(0.22)) p[INDICE_PISTA.pandero][s] = 1;
+    if (par && azar(0.16)) p[INDICE_PISTA.cencerro][s] = 1;
+    if (azar(0.10)) p[INDICE_PISTA.congaA][s] = 1;
+    if (azar(0.10)) p[INDICE_PISTA.congaB][s] = 1;
+    if (azar(0.07)) p[INDICE_PISTA.bongo][s] = 1;
+    if ([0, 3, 6, 10, 12].includes(s) && azar(0.45)) p[INDICE_PISTA.claves][s] = 1;
+    if ((s === 0 || s === 8) && azar(0.30)) p[INDICE_PISTA.guiro][s] = 1;
+    if (!par && azar(0.28)) p[INDICE_PISTA.maraca][s] = 1;
+    if ((s === 4 || s === 12) && azar(0.18)) p[INDICE_PISTA.aplauso][s] = 1;
+    if (p[INDICE_PISTA.bajo][s] > 0 && azar(0.6)) p[INDICE_PISTA.sub][s] = p[INDICE_PISTA.bajo][s];
+    if (azar(0.12)) p[INDICE_PISTA.pluck][s] = gradoAzar();
+    if ((s === 0 || s === 8) && azar(0.30)) p[INDICE_PISTA.stab][s] = gradoAzar();
   }
   p[INDICE_PISTA.acorde][0] = 1;
   if (azar(0.6)) p[INDICE_PISTA.acorde][8] = gradoAzar();
@@ -779,8 +1202,12 @@ archivoImportar.addEventListener('change', () => {
   lector.onload = () => {
     try {
       const datos = JSON.parse(lector.result);
-      if (!datos || !Array.isArray(datos.patrones) || datos.patrones.length !== 8) throw new Error('formato');
-      estado = Object.assign(estadoPorDefecto(), datos);
+      if (!datos || !Array.isArray(datos.patrones) || datos.patrones.length === 0) throw new Error('formato');
+      // Acepta proyectos v1 (8 pistas) y v2 (24): normalizarPatrones rellena.
+      estado = Object.assign(estadoPorDefecto(), datos, {
+        patrones: normalizarPatrones(datos.patrones)
+      });
+      if (!(estado.patronActual >= 0 && estado.patronActual < 8)) estado.patronActual = 0;
       guardar(); sincronizarControles(); refrescarRejilla(); refrescarSlots(); construirPads();
     } catch (e) { alert('Ese archivo no es un proyecto de VibeCaja válido.'); }
     archivoImportar.value = '';
@@ -790,37 +1217,25 @@ archivoImportar.addEventListener('change', () => {
 
 /* =====================================================================
    MODO PADS — retícula 8×8 tipo launchpad.
-   Filas 1–2: percusión. Filas 3–8: notas de la escala en dos octavas,
-   de grave (abajo a la izquierda en orden de lectura) a agudo.
-   Mapeo de teclado: filas físicas 12345678 / QWERTYUI / ASDFGHJK /
-   ZXCVBNM, y con Mayúsculas para las filas 5–8.
+   Los primeros 28 pads son los instrumentos (24 sintetizados y las
+   4 voces); los 36 restantes son notas de la escala en dos octavas,
+   de grave a agudo.
    ===================================================================== */
-const PADS_PERCUSION = [
-  { nombre: 'Bombo',    tecla: '1', codigo: '1', suena: t => tocarBombo(t) },
-  { nombre: 'Caja',     tecla: '2', codigo: '2', suena: t => tocarCaja(t) },
-  { nombre: 'Contrat.', tecla: '3', codigo: '3', suena: t => tocarHat(t, false) },
-  { nombre: 'Platillo', tecla: '4', codigo: '4', suena: t => tocarHat(t, true) },
-  { nombre: 'Clave',    tecla: '5', codigo: '5', suena: t => tocarPercusion(t) },
-  { nombre: 'Shaker',   tecla: '6', codigo: '6', suena: t => tocarShaker(t) },
-  { nombre: 'Tom grave',tecla: '7', codigo: '7', suena: t => tocarTom(t, 45) },
-  { nombre: 'Tom agudo',tecla: '8', codigo: '8', suena: t => tocarTom(t, 52) },
-  { nombre: 'Aplauso',  tecla: 'Q', codigo: 'q', suena: t => tocarAplauso(t) },
-  { nombre: 'Cencerro', tecla: 'W', codigo: 'w', suena: t => tocarCencerro(t) },
-  { nombre: 'Rim',      tecla: 'E', codigo: 'e', suena: t => tocarRim(t) },
-  { nombre: 'Crash',    tecla: 'R', codigo: 'r', suena: t => tocarCrash(t) },
-  { nombre: 'Bombo 2',  tecla: 'T', codigo: 't', suena: t => tocarTom(t, 38) },
-  { nombre: 'Caja 2',   tecla: 'Y', codigo: 'y', suena: t => tocarCaja(t) },
-  { nombre: 'Hat',      tecla: 'U', codigo: 'u', suena: t => tocarHat(t, false) },
-  { nombre: 'Shaker 2', tecla: 'I', codigo: 'i', suena: t => tocarShaker(t) }
-];
-/* Teclas de las filas de notas (3–8): dos bancos de tres filas físicas. */
-const TECLAS_NOTAS = [
+/* Teclas de los 28 pads de instrumento: filas físicas 12345678 / QWERTYUI /
+   ASDFGHJK y, para las 4 voces, las teclas siguientes (L Ñ ; '). */
+const TECLAS_INSTRUMENTOS = [
+  ['1','2','3','4','5','6','7','8'],
+  ['q','w','e','r','t','y','u','i'],
   ['a','s','d','f','g','h','j','k'],
-  ['z','x','c','v','b','n','m',','],
-  ['A','S','D','F','G','H','J','K'],
-  ['Z','X','C','V','B','N','M','<'],
-  ['9','0','o','p','[',']','\\','-'],
-  ['O','P','{','}','|','_','<','>']
+  ['l','ñ',';',"'"]
+];
+/* Teclas de los 36 pads de notas (con Mayús. para varios bancos). */
+const TECLAS_NOTAS = [
+  'z','x','c','v','b','n','m',',',
+  'Z','X','C','V','B','N','M','<',
+  '9','0','o','p','[',']','\\','-',
+  'O','P','{','}','|','_','+','=',
+  '!','@','#','$'
 ];
 
 const rejillaPads = document.getElementById('rejillaPads');
@@ -836,27 +1251,31 @@ function construirPads() {
   rejillaPads.innerHTML = '';
   padsPorTecla.clear();
 
-  PADS_PERCUSION.forEach(def => {
-    const pad = crearPad(def.nombre, def.tecla, 'percusion');
-    pad.addEventListener('pointerdown', ev => { ev.preventDefault(); dispararPad(pad, def.suena); });
-    padsPorTecla.set(def.codigo, { pad, suena: def.suena });
+  // 28 pads de instrumento: uno por pista del secuenciador.
+  // Los rítmicos suenan tal cual; los melódicos, en el grado 1 (tónica);
+  // las voces reproducen su grabación (si la hay).
+  PISTAS.forEach((pista, i) => {
+    const tecla = TECLAS_INSTRUMENTOS[Math.floor(i / 8)][i % 8];
+    const visible = /^[a-zñ]$/.test(tecla) ? tecla.toUpperCase() : tecla;
+    const clase = pista.tipo === 'melodica' ? 'nota' : (pista.tipo === 'voz' ? 'voz' : 'percusion');
+    const pad = crearPad(pista.corto || pista.nombre, visible, clase);
+    const suena = t => dispararPista(i, 1, t);
+    pad.addEventListener('pointerdown', ev => { ev.preventDefault(); dispararPad(pad, suena); });
+    padsPorTecla.set(tecla, { pad, suena });
     rejillaPads.appendChild(pad);
   });
 
-  // 48 pads de notas: la secuencia de dos octavas se recorre en bucle,
+  // 36 pads de notas: la secuencia de dos octavas se recorre en bucle,
   // así la retícula asciende por filas sin salirse del rango.
   const seq = secuenciaDosOctavas();
-  for (let f = 0; f < 6; f++) {
-    for (let c = 0; c < 8; c++) {
-      const n = f * 8 + c;
-      const midi = RAIZ + seq[n % seq.length];
-      const tecla = TECLAS_NOTAS[f][c];
-      const pad = crearPad(nombreNota(midi), tecla, 'nota' + (midi % 12 === RAIZ % 12 ? ' raiz' : ''));
-      const suena = t => tocarMelodia(t, midi);
-      pad.addEventListener('pointerdown', ev => { ev.preventDefault(); dispararPad(pad, suena); });
-      padsPorTecla.set(tecla.length === 1 && tecla >= 'A' && tecla <= 'Z' ? tecla : tecla, { pad, suena });
-      rejillaPads.appendChild(pad);
-    }
+  for (let n = 0; n < TECLAS_NOTAS.length; n++) {
+    const midi = RAIZ + seq[n % seq.length];
+    const tecla = TECLAS_NOTAS[n];
+    const pad = crearPad(nombreNota(midi), tecla, 'nota' + (midi % 12 === RAIZ % 12 ? ' raiz' : ''));
+    const suena = t => tocarMelodia(t, midi);
+    pad.addEventListener('pointerdown', ev => { ev.preventDefault(); dispararPad(pad, suena); });
+    padsPorTecla.set(tecla, { pad, suena });
+    rejillaPads.appendChild(pad);
   }
 }
 
@@ -939,6 +1358,8 @@ cargar();
 construirRejilla();
 construirSlots();
 construirPads();
+construirVoces();
+cargarMuestrasBD();
 sincronizarControles();
 guardar();
 </script>

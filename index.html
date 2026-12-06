@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VibeCaja — groovebox programable</title>
+<style>
+  /* ============ VibeCaja: superficies oscuras neutras, morado profundo
+     como color de panel y dorado SOLO como acento (foco, pasos activos). */
+  :root{
+    --fondo:#0e0c12;
+    --panel:#17131f;
+    --panel-2:#1e1830;
+    --borde:#2d2442;
+    --morado:#390C59;
+    --morado-claro:#5b2a86;
+    --dorado:#D9A441;
+    --dorado-suave:#b98a34;
+    --texto:#ece7f5;
+    --texto-tenue:#a99ec2;
+    --celda:#241c36;
+    --celda-borde:#372a52;
+    --peligro:#c0392b;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{background:var(--fondo);}
+  body{
+    font-family:"Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color:var(--texto);
+    min-height:100vh;
+    padding:18px 14px 40px;
+  }
+  .contenedor{max-width:1080px; margin:0 auto;}
+
+  /* ---------- Cabecera ---------- */
+  header{
+    display:flex; flex-wrap:wrap; align-items:center; gap:14px;
+    background:var(--panel);
+    border:1px solid var(--borde);
+    border-top:3px solid var(--morado);
+    border-radius:10px;
+    padding:14px 18px;
+  }
+  .titulo h1{
+    font-size:26px; letter-spacing:3px; font-weight:800; line-height:1;
+  }
+  .titulo h1 .caja{color:var(--dorado);}
+  .titulo p{color:var(--texto-tenue); font-size:12.5px; margin-top:5px;}
+  .transporte{margin-left:auto; display:flex; flex-wrap:wrap; align-items:center; gap:16px;}
+  .btn-play{
+    background:var(--dorado); color:#191104; border:none; cursor:pointer;
+    font-size:15px; font-weight:700; padding:11px 22px; border-radius:8px;
+    letter-spacing:.4px; min-width:148px;
+  }
+  .btn-play:hover{background:#e7b654;}
+  .btn-play.detener{background:#efe9f7; color:#241536;}
+  .control{display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--texto-tenue); text-transform:uppercase; letter-spacing:.6px;}
+  .control .fila{display:flex; align-items:center; gap:7px;}
+  .control input[type=range]{width:110px; accent-color:var(--dorado); cursor:pointer;}
+  .control output, .control input[type=number]{
+    font-family:ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size:14px; color:var(--texto);
+  }
+  .control input[type=number]{
+    width:56px; background:var(--panel-2); border:1px solid var(--borde);
+    border-radius:5px; padding:3px 5px; text-align:center;
+  }
+  .control select{
+    background:var(--panel-2); color:var(--texto); border:1px solid var(--borde);
+    border-radius:5px; padding:5px 7px; font-size:13px; cursor:pointer;
+    text-transform:none; letter-spacing:0;
+  }
+
+  /* ---------- Pestañas ---------- */
+  .pestanas{display:flex; gap:8px; margin:16px 0 12px;}
+  .pestana{
+    background:var(--panel); color:var(--texto-tenue); border:1px solid var(--borde);
+    border-bottom:3px solid transparent; border-radius:8px 8px 0 0;
+    padding:9px 20px; font-size:14px; font-weight:600; cursor:pointer;
+  }
+  .pestana.activa{color:var(--texto); border-bottom-color:var(--dorado); background:var(--panel-2);}
+
+  section.vista{
+    background:var(--panel); border:1px solid var(--borde); border-radius:10px;
+    padding:16px;
+  }
+  .oculta{display:none !important;}
+  .ayuda{color:var(--texto-tenue); font-size:12.5px; margin-bottom:12px; line-height:1.5;}
+  .ayuda b{color:var(--texto);}
+
+  /* ---------- Secuenciador ---------- */
+  .rejilla-scroll{overflow-x:auto; padding-bottom:6px;}
+  .rejilla{min-width:600px; display:flex; flex-direction:column; gap:5px;}
+  .fila-pista{display:grid; grid-template-columns:104px repeat(16, 1fr); gap:4px; align-items:stretch;}
+  .fila-pista.cabecera{margin-bottom:2px;}
+  .num-paso{
+    text-align:center; font-size:10.5px; color:var(--texto-tenue);
+    font-family:ui-monospace, Consolas, monospace; padding:2px 0;
+  }
+  .num-paso.fuerte{color:var(--dorado); font-weight:700;}
+  .etiqueta{
+    display:flex; align-items:center; padding:0 9px;
+    font-size:12.5px; font-weight:600; color:var(--texto);
+    background:var(--panel-2); border:1px solid var(--borde); border-radius:6px;
+    white-space:nowrap; overflow:hidden;
+  }
+  .etiqueta small{color:var(--texto-tenue); font-weight:400; margin-left:5px; font-size:10.5px;}
+  .celda{
+    aspect-ratio:1/1; min-height:30px;
+    background:var(--celda); border:1px solid var(--celda-borde); border-radius:6px;
+    cursor:pointer; user-select:none; -webkit-user-select:none; touch-action:manipulation;
+    display:flex; align-items:center; justify-content:center;
+    font-family:ui-monospace, Consolas, monospace; font-size:12px; font-weight:700;
+    color:transparent; transition:background .05s, box-shadow .05s;
+  }
+  .celda.grupo{margin-left:7px;}
+  .celda:hover{border-color:var(--dorado-suave);}
+  .celda.activa{background:var(--dorado); border-color:var(--dorado); color:#191104;}
+  /* La columna que está sonando se marca con un marco dorado y brillo. */
+  .celda.sonando{box-shadow:inset 0 0 0 2px #fff3d6, 0 0 9px rgba(217,164,65,.75);}
+  .etiqueta.sonando{border-color:var(--dorado); color:var(--dorado);}
+
+  /* ---------- Barra de patrones ---------- */
+  .barra-patrones{
+    display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:16px;
+    border-top:1px solid var(--borde); padding-top:14px;
+  }
+  .barra-patrones .grupo-botones{display:flex; gap:5px; align-items:center;}
+  .barra-patrones .rotulo{font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--texto-tenue); margin-right:2px;}
+  .btn{
+    background:var(--panel-2); color:var(--texto); border:1px solid var(--borde);
+    border-radius:7px; padding:8px 13px; font-size:13px; cursor:pointer; font-weight:600;
+  }
+  .btn:hover{border-color:var(--dorado-suave);}
+  .btn-patron{width:38px; height:38px; padding:0; font-family:ui-monospace, Consolas, monospace; font-size:14px;}
+  .btn-patron.activo{background:var(--morado); border-color:var(--morado-claro); color:#fff; box-shadow:inset 0 0 0 1px var(--dorado);}
+  .separador{flex:1;}
+
+  /* ---------- Pads ---------- */
+  .rejilla-pads{
+    display:grid; grid-template-columns:repeat(8, 1fr); gap:7px; max-width:720px; margin:0 auto;
+  }
+  .pad{
+    aspect-ratio:1/1; border-radius:9px; cursor:pointer; user-select:none; -webkit-user-select:none;
+    touch-action:manipulation; border:1px solid var(--celda-borde);
+    background:var(--celda); color:var(--texto);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    padding:4px; text-align:center; transition:transform .04s, background .04s;
+  }
+  .pad .nombre{font-size:11px; font-weight:700; line-height:1.15;}
+  .pad .tecla{
+    font-family:ui-monospace, Consolas, monospace; font-size:10px; color:var(--texto-tenue);
+    border:1px solid var(--borde); border-radius:4px; padding:0 4px; background:rgba(0,0,0,.35);
+  }
+  .pad.percusion{background:#2a1e40;}
+  .pad.nota{background:#1d1729;}
+  .pad.nota .nombre{color:var(--texto-tenue); font-weight:600;}
+  .pad.raiz{border-color:var(--dorado-suave);}
+  .pad.raiz .nombre{color:var(--dorado);}
+  .pad.disparado{background:var(--dorado) !important; color:#191104; transform:scale(.94);}
+  .pad.disparado .nombre, .pad.disparado .tecla{color:#191104; border-color:#191104;}
+
+  footer{margin-top:18px; color:var(--texto-tenue); font-size:12px; text-align:center; line-height:1.6;}
+  footer .firma{color:var(--dorado);}
+
+  @media (max-width:640px){
+    .titulo h1{font-size:21px;}
+    .transporte{margin-left:0;}
+    .control input[type=range]{width:84px;}
+    .pad .nombre{font-size:9px;}
+    .pad .tecla{font-size:8.5px;}
+    .etiqueta{font-size:11px;}
+    .etiqueta small{display:none;}
+  }
+</style>
+</head>
+<body>
+<div class="contenedor">
+
+  <header>
+    <div class="titulo">
+      <h1>VIBE<span class="caja">CAJA</span></h1>
+      <p>Groovebox programable: se toca como se programa. Todo el sonido se sintetiza en tu navegador, sin muestras.</p>
+    </div>
+    <div class="transporte">
+      <button id="btnPlay" class="btn-play">▶ Reproducir</button>
+      <div class="control">
+        <label for="bpm">Tempo (BPM)</label>
+        <div class="fila">
+          <input type="range" id="bpm" min="60" max="180" step="1" value="112">
+          <input type="number" id="bpmNum" min="60" max="180" step="1" value="112">
+        </div>
+      </div>
+      <div class="control">
+        <label for="swing">Swing</label>
+        <div class="fila">
+          <input type="range" id="swing" min="0" max="50" step="1" value="10">
+          <output id="swingVal">10%</output>
+        </div>
+      </div>
+      <div class="control">
+        <label for="volumen">Volumen</label>
+        <div class="fila">
+          <input type="range" id="volumen" min="0" max="100" step="1" value="80">
+          <output id="volumenVal">80%</output>
+        </div>
+      </div>
+      <div class="control">
+        <label for="escala">Escala (pistas melódicas)</label>
+        <div class="fila">
+          <select id="escala">
+            <option value="pentatonica">Pentatónica menor</option>
+            <option value="mayor">Mayor</option>
+            <option value="menor">Menor natural</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="pestanas">
+    <button class="pestana activa" data-vista="secuenciador">Secuenciador</button>
+    <button class="pestana" data-vista="pads">Modo Pads</button>
+  </nav>
+
+  <!-- ================= SECUENCIADOR ================= -->
+  <section id="vista-secuenciador" class="vista">
+    <p class="ayuda">
+      Haz clic en una celda para activarla. En las pistas de batería cada clic enciende o apaga;
+      en <b>Bajo</b>, <b>Melodía</b> y <b>Acorde</b> cada clic <b>sube un grado de la escala</b>
+      (1, 2, 3…) y al pasar del último vuelve a apagarse. El color se intensifica con el grado.
+      El patrón 1 ya trae un ritmo puesto: dale a <b>Reproducir</b>.
+    </p>
+    <div class="rejilla-scroll">
+      <div class="rejilla" id="rejilla"></div>
+    </div>
+    <div class="barra-patrones">
+      <div class="grupo-botones" id="slotsPatrones">
+        <span class="rotulo">Patrón</span>
+      </div>
+      <div class="separador"></div>
+      <div class="grupo-botones">
+        <button class="btn" id="btnAleatorio">🎲 Aleatorio</button>
+        <button class="btn" id="btnLimpiar">Limpiar</button>
+        <button class="btn" id="btnExportar">Exportar JSON</button>
+        <button class="btn" id="btnImportar">Importar JSON</button>
+        <input type="file" id="archivoImportar" accept=".json,application/json" class="oculta">
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PADS ================= -->
+  <section id="vista-pads" class="vista oculta">
+    <p class="ayuda">
+      Retícula de 64 pads: las dos primeras filas son <b>percusión</b> y el resto son <b>notas de la escala</b>
+      en dos octavas, de grave a agudo. Tócalos con el ratón, el dedo o el <b>teclado físico</b>
+      (la tecla de cada pad está escrita en su esquina). Cambia la escala arriba y los pads se reordenan.
+    </p>
+    <div class="rejilla-pads" id="rejillaPads"></div>
+  </section>
+
+  <footer>
+    VibeCaja · ingeniería inversa de un launchpad, construida con Web Audio API ·
+    tu proyecto se guarda solo en este navegador.<br>
+    <span class="firma">Construirse es construir el mundo.</span>
+  </footer>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   VIBECAJA — groovebox web autocontenida.
+   Sin muestras de audio: cada sonido se sintetiza con Web Audio API.
+   Estructura: constantes → estado y persistencia → motor de audio
+   (instrumentos) → secuenciador con programador lookahead → interfaz
+   (rejilla, pads, patrones) → arranque.
+   ===================================================================== */
+
+/* ---------------- Constantes musicales ---------------- */
+const ESCALAS = {
+  pentatonica: { nombre: 'Pentatónica menor', notas: [0, 3, 5, 7, 10] },
+  mayor:       { nombre: 'Mayor',             notas: [0, 2, 4, 5, 7, 9, 11] },
+  menor:       { nombre: 'Menor natural',     notas: [0, 2, 3, 5, 7, 8, 10] }
+};
+const RAIZ = 57;                 // La3 (A3) como tónica de referencia
+const NOMBRES_NOTA = ['Do','Do♯','Re','Re♯','Mi','Fa','Fa♯','Sol','Sol♯','La','La♯','Si'];
+const PASOS = 16;
+
+/* Las 8 pistas: 'ritmo' = encendido/apagado; 'melodica' = clic cicla el grado. */
+const PISTAS = [
+  { id:'bombo',   nombre:'Bombo',          detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'caja',    nombre:'Caja',           detalle:'ritmo',   tipo:'ritmo'    },
+  { id:'chat',    nombre:'Contratiempo',   detalle:'cerrado', tipo:'ritmo'    },
+  { id:'ohat',    nombre:'Platillo',       detalle:'abierto', tipo:'ritmo'    },
+  { id:'bajo',    nombre:'Bajo',           detalle:'grados',  tipo:'melodica' },
+  { id:'melodia', nombre:'Melodía',        detalle:'grados',  tipo:'melodica' },
+  { id:'acorde',  nombre:'Acorde',         detalle:'grados',  tipo:'melodica' },
+  { id:'perc',    nombre:'Percusión',      detalle:'clave',   tipo:'ritmo'    }
+];
+const INDICE_PISTA = Object.fromEntries(PISTAS.map((p, i) => [p.id, i]));
+
+/* ---------------- Estado y persistencia ---------------- */
+const CLAVE_GUARDADO = 'vibecaja-v1';
+
+function patronVacio() {
+  return PISTAS.map(() => new Array(PASOS).fill(0));
+}
+
+/* Ritmo de ejemplo del patrón 1: base four-on-the-floor en La menor
+   pentatónica, pensado para sonar bien sin tocar nada. */
+function patronEjemplo() {
+  const p = patronVacio();
+  const poner = (id, pasos) => pasos.forEach(([paso, valor]) => { p[INDICE_PISTA[id]][paso] = valor; });
+  poner('bombo',   [[0,1],[4,1],[8,1],[12,1]]);
+  poner('caja',    [[4,1],[12,1]]);
+  poner('chat',    [[0,1],[2,1],[4,1],[6,1],[8,1],[10,1],[12,1],[14,1]]);
+  poner('ohat',    [[14,1]]);
+  poner('bajo',    [[0,1],[2,1],[6,3],[8,1],[10,1],[12,4],[14,5]]);
+  poner('melodia', [[0,5],[3,4],[6,3],[10,4],[12,5]]);
+  poner('acorde',  [[0,1],[8,4]]);
+  poner('perc',    [[3,1],[6,1],[11,1],[14,1]]);
+  return p;
+}
+
+function estadoPorDefecto() {
+  const patrones = [];
+  for (let i = 0; i < 8; i++) patrones.push(patronVacio());
+  patrones[0] = patronEjemplo();
+  return { bpm: 112, swing: 0.10, volumen: 0.8, escala: 'pentatonica', patronActual: 0, patrones };
+}
+
+let estado = estadoPorDefecto();
+
+function guardar() {
+  try { localStorage.setItem(CLAVE_GUARDADO, JSON.stringify(estado)); } catch (e) { /* almacenamiento no disponible */ }
+}
+
+function cargar() {
+  try {
+    const crudo = localStorage.getItem(CLAVE_GUARDADO);
+    if (!crudo) return;
+    const datos = JSON.parse(crudo);
+    if (datos && Array.isArray(datos.patrones) && datos.patrones.length === 8 &&
+        datos.patrones.every(p => Array.isArray(p) && p.length === PISTAS.length)) {
+      estado = Object.assign(estadoPorDefecto(), datos);
+    }
+  } catch (e) { /* si el guardado está corrupto, se arranca de fábrica */ }
+}
+
+const patron = () => estado.patrones[estado.patronActual];
+const escalaActual = () => ESCALAS[estado.escala];
+
+/* Nota MIDI de un grado (1 = tónica) sobre una raíz dada. */
+function midiDeGrado(raiz, grado) {
+  const notas = escalaActual().notas;
+  const i = grado - 1;
+  return raiz + notas[i % notas.length] + 12 * Math.floor(i / notas.length);
+}
+const midiAFrecuencia = m => 440 * Math.pow(2, (m - 69) / 12);
+function nombreNota(midi) {
+  return NOMBRES_NOTA[midi % 12] + (Math.floor(midi / 12) - 1);
+}
+
+/* =====================================================================
+   MOTOR DE AUDIO — síntesis pura con Web Audio API
+   ===================================================================== */
+let actx = null;          // AudioContext (se crea al primer gesto)
+let master = null;        // ganancia maestra → compresor → salida
+let ecoEnvio = null;      // bus de eco para la melodía
+let buferRuido = null;    // búfer de ruido blanco reutilizable
+
+function asegurarAudio() {
+  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  actx = new AC();
+
+  master = actx.createGain();
+  master.gain.value = estado.volumen;
+  const compresor = actx.createDynamicsCompressor();
+  compresor.threshold.value = -16; compresor.ratio.value = 5;
+  master.connect(compresor); compresor.connect(actx.destination);
+
+  // Eco simple por retardo con realimentación (para la melodía).
+  const retardo = actx.createDelay(1.0);
+  retardo.delayTime.value = 0.27;
+  const retro = actx.createGain(); retro.gain.value = 0.32;
+  const filtroEco = actx.createBiquadFilter(); filtroEco.type = 'lowpass'; filtroEco.frequency.value = 2200;
+  const salidaEco = actx.createGain(); salidaEco.gain.value = 0.35;
+  ecoEnvio = actx.createGain(); ecoEnvio.gain.value = 1;
+  ecoEnvio.connect(retardo); retardo.connect(filtroEco); filtroEco.connect(retro); retro.connect(retardo);
+  filtroEco.connect(salidaEco); salidaEco.connect(master);
+
+  // 2 segundos de ruido blanco, generados una sola vez.
+  buferRuido = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
+  const datos = buferRuido.getChannelData(0);
+  for (let i = 0; i < datos.length; i++) datos[i] = Math.random() * 2 - 1;
+}
+
+/* --- Piezas elementales --- */
+function fuenteRuido(t, duracion) {
+  const src = actx.createBufferSource(); src.buffer = buferRuido; src.loop = true;
+  src.start(t); src.stop(t + duracion + 0.05);
+  return src;
+}
+function envolvente(t, pico, duracion) {
+  const g = actx.createGain();
+  g.gain.setValueAtTime(pico, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + duracion);
+  g.connect(master);
+  return g;
+}
+function oscilador(tipo, frecuencia, t) {
+  const o = actx.createOscillator(); o.type = tipo; o.frequency.setValueAtTime(frecuencia, t);
+  return o;
+}
+
+/* --- Instrumentos --- */
+function tocarBombo(t) {
+  const o = oscilador('sine', 150, t);
+  o.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+  const g = envolvente(t, 1.0, 0.26);
+  o.connect(g); o.start(t); o.stop(t + 0.3);
+}
+function tocarCaja(t) {
+  const ruido = fuenteRuido(t, 0.14);
+  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.8;
+  const g = envolvente(t, 0.55, 0.13);
+  ruido.connect(f); f.connect(g);
+  const cuerpo = oscilador('triangle', 190, t);
+  const g2 = envolvente(t, 0.4, 0.08);
+  cuerpo.connect(g2); cuerpo.start(t); cuerpo.stop(t + 0.1);
+}
+function tocarHat(t, abierto) {
+  const ruido = fuenteRuido(t, abierto ? 0.34 : 0.05);
+  const f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7200;
+  const g = envolvente(t, abierto ? 0.32 : 0.28, abierto ? 0.34 : 0.05);
+  ruido.connect(f); f.connect(g);
+}
+function tocarBajo(t, midi) {
+  const o = oscilador('sawtooth', midiAFrecuencia(midi), t);
+  const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 6;
+  f.frequency.setValueAtTime(850, t);
+  f.frequency.exponentialRampToValueAtTime(220, t + 0.2);
+  const g = envolvente(t, 0.5, 0.24);
+  o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.28);
+}
+function tocarMelodia(t, midi) {
+  const frec = midiAFrecuencia(midi);
+  const g = envolvente(t, 0.26, 0.3);
+  const o1 = oscilador('square', frec, t);
+  const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600;
+  const gOnda = actx.createGain(); gOnda.gain.value = 0.55;
+  o1.connect(f); f.connect(gOnda); gOnda.connect(g);
+  const o2 = oscilador('triangle', frec, t);
+  const g2 = actx.createGain(); g2.gain.value = 0.5;
+  o2.connect(g2); g2.connect(g);
+  // Una parte de la señal se va al eco.
+  const gEco = actx.createGain(); gEco.gain.value = 0.5;
+  g.connect(gEco); gEco.connect(ecoEnvio);
+  o1.start(t); o1.stop(t + 0.32); o2.start(t); o2.stop(t + 0.32);
+}
+function tocarAcorde(t, grado) {
+  // Tríada construida con grados de la propia escala (1, 3 y 5 del grado).
+  const notas = [grado, grado + 2, grado + 4];
+  notas.forEach(gd => {
+    const o = oscilador('triangle', midiAFrecuencia(midiDeGrado(RAIZ - 12, gd)), t);
+    const g = actx.createGain();
+    const dur = 0.9;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.13, t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.05);
+  });
+}
+function tocarPercusion(t) { // clave: chasquido corto y seco
+  const o = oscilador('square', 1750, t);
+  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1750; f.Q.value = 9;
+  const g = envolvente(t, 0.4, 0.055);
+  o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.07);
+  const ruido = fuenteRuido(t, 0.03);
+  const f2 = actx.createBiquadFilter(); f2.type = 'highpass'; f2.frequency.value = 5000;
+  const g2 = envolvente(t, 0.15, 0.03);
+  ruido.connect(f2); f2.connect(g2);
+}
+
+/* Sonidos extra para los pads de percusión */
+function tocarTom(t, midi) {
+  const o = oscilador('sine', midiAFrecuencia(midi) * 1.4, t);
+  o.frequency.exponentialRampToValueAtTime(midiAFrecuencia(midi), t + 0.09);
+  const g = envolvente(t, 0.6, 0.22);
+  o.connect(g); o.start(t); o.stop(t + 0.26);
+}
+function tocarShaker(t) {
+  const ruido = fuenteRuido(t, 0.11);
+  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 6300; f.Q.value = 1.1;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.34, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+  ruido.connect(f); f.connect(g); g.connect(master);
+}
+function tocarAplauso(t) {
+  [0, 0.02, 0.045].forEach((desp, i) => {
+    const ruido = fuenteRuido(t + desp, 0.05);
+    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 1.4;
+    const g = envolvente(t + desp, i === 2 ? 0.5 : 0.3, i === 2 ? 0.18 : 0.05);
+    ruido.connect(f); f.connect(g);
+  });
+}
+function tocarCencerro(t) {
+  [542, 845].forEach(fr => {
+    const o = oscilador('square', fr, t);
+    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = fr; f.Q.value = 12;
+    const g = envolvente(t, 0.22, 0.14);
+    o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.16);
+  });
+}
+function tocarCrash(t) {
+  const ruido = fuenteRuido(t, 1.1);
+  const f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 5200;
+  const g = envolvente(t, 0.4, 1.1);
+  ruido.connect(f); f.connect(g);
+}
+function tocarRim(t) {
+  const o = oscilador('square', 1720, t);
+  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1720; f.Q.value = 14;
+  const g = envolvente(t, 0.3, 0.03);
+  o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.04);
+}
+
+/* Dispara la pista indicada según el valor de su celda. */
+function dispararPista(indicePista, valor, t) {
+  if (valor <= 0) return;
+  switch (PISTAS[indicePista].id) {
+    case 'bombo':   tocarBombo(t); break;
+    case 'caja':    tocarCaja(t); break;
+    case 'chat':    tocarHat(t, false); break;
+    case 'ohat':    tocarHat(t, true); break;
+    case 'bajo':    tocarBajo(t, midiDeGrado(RAIZ - 24, valor)); break;
+    case 'melodia': tocarMelodia(t, midiDeGrado(RAIZ, valor)); break;
+    case 'acorde':  tocarAcorde(t, valor); break;
+    case 'perc':    tocarPercusion(t); break;
+  }
+}
+/* =====================================================================
+   SECUENCIADOR — programador con lookahead.
+   Un temporizador corto (25 ms) programa las notas con 0.12 s de
+   antelación sobre el reloj del AudioContext: el audio no se descuadra
+   aunque la pestaña se atasque. El pintado va por requestAnimationFrame
+   leyendo los tiempos ya programados.
+   ===================================================================== */
+let reproduciendo = false;
+let pasoSiguiente = 0;
+let tiempoSiguiente = 0;
+let temporizador = null;
+const colaDibujo = [];   // {paso, tiempo} ya programados, para pintar en sincronía
+
+const duracionPaso = () => 60 / estado.bpm / 4;   // semicorcheas
+
+function programar() {
+  while (tiempoSiguiente < actx.currentTime + 0.12) {
+    const dur = duracionPaso();
+    // El swing retrasa los pasos impares (las semicorcheas "a contratiempo").
+    const t = pasoSiguiente % 2 === 1 ? tiempoSiguiente + dur * estado.swing : tiempoSiguiente;
+    const p = patron();
+    for (let i = 0; i < PISTAS.length; i++) dispararPista(i, p[i][pasoSiguiente], t);
+    colaDibujo.push({ paso: pasoSiguiente, tiempo: t });
+    tiempoSiguiente += dur;
+    pasoSiguiente = (pasoSiguiente + 1) % PASOS;
+  }
+}
+
+let pasoPintado = -1;
+function dibujar() {
+  if (reproduciendo) {
+    while (colaDibujo.length && colaDibujo[0].tiempo <= actx.currentTime) {
+      pasoPintado = colaDibujo.shift().paso;
+      pintarColumna(pasoPintado);
+    }
+    requestAnimationFrame(dibujar);
+  }
+}
+
+const btnPlay = document.getElementById('btnPlay');
+function reproducir() {
+  asegurarAudio();
+  pasoSiguiente = 0;
+  pasoPintado = -1;
+  colaDibujo.length = 0;
+  tiempoSiguiente = actx.currentTime + 0.06;
+  temporizador = setInterval(programar, 25);
+  reproduciendo = true;
+  btnPlay.textContent = '■ Detener';
+  btnPlay.classList.add('detener');
+  requestAnimationFrame(dibujar);
+}
+function detener() {
+  reproduciendo = false;
+  clearInterval(temporizador);
+  colaDibujo.length = 0;
+  pasoPintado = -1;
+  pintarColumna(-1);
+  btnPlay.textContent = '▶ Reproducir';
+  btnPlay.classList.remove('detener');
+}
+btnPlay.addEventListener('click', () => (reproduciendo ? detener() : reproducir()));
+
+/* =====================================================================
+   INTERFAZ — rejilla del secuenciador
+   ===================================================================== */
+const rejilla = document.getElementById('rejilla');
+const celdasDOM = [];     // celdasDOM[pista][paso] = elemento
+const etiquetasDOM = [];
+
+/* Mezcla morado→dorado según el grado, para las pistas melódicas. */
+function colorGrado(grado) {
+  const n = escalaActual().notas.length;
+  const f = n > 1 ? (grado - 1) / (n - 1) : 0;
+  const desde = [91, 42, 134], hasta = [217, 164, 65]; // morado claro → dorado
+  const c = desde.map((v, i) => Math.round(v + (hasta[i] - v) * f));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+
+function construirRejilla() {
+  rejilla.innerHTML = '';
+  celdasDOM.length = 0; etiquetasDOM.length = 0;
+
+  // Cabecera con los números de paso (los tiempos fuertes en dorado).
+  const cab = document.createElement('div');
+  cab.className = 'fila-pista cabecera';
+  cab.appendChild(document.createElement('div'));
+  for (let s = 0; s < PASOS; s++) {
+    const n = document.createElement('div');
+    n.className = 'num-paso' + (s % 4 === 0 ? ' fuerte' : '');
+    n.textContent = s + 1;
+    if (s % 4 === 0 && s > 0) n.style.marginLeft = '7px';
+    cab.appendChild(n);
+  }
+  rejilla.appendChild(cab);
+
+  PISTAS.forEach((pista, i) => {
+    const fila = document.createElement('div');
+    fila.className = 'fila-pista';
+    const et = document.createElement('div');
+    et.className = 'etiqueta';
+    et.innerHTML = `${pista.nombre} <small>${pista.detalle}</small>`;
+    fila.appendChild(et);
+    etiquetasDOM.push(et);
+    celdasDOM.push([]);
+    for (let s = 0; s < PASOS; s++) {
+      const c = document.createElement('button');
+      c.className = 'celda' + (s % 4 === 0 && s > 0 ? ' grupo' : '');
+      c.setAttribute('aria-label', `${pista.nombre}, paso ${s + 1}`);
+      c.addEventListener('click', () => alternarCelda(i, s));
+      fila.appendChild(c);
+      celdasDOM[i].push(c);
+    }
+    rejilla.appendChild(fila);
+  });
+  refrescarRejilla();
+}
+
+function pintarCelda(i, s) {
+  const valor = patron()[i][s];
+  const c = celdasDOM[i][s];
+  c.classList.toggle('activa', valor > 0);
+  if (PISTAS[i].tipo === 'melodica' && valor > 0) {
+    c.style.background = colorGrado(valor);
+    c.style.borderColor = colorGrado(valor);
+    c.style.color = valor >= escalaActual().notas.length - 1 ? '#191104' : '#fff';
+    c.textContent = valor;
+  } else {
+    c.style.background = ''; c.style.borderColor = ''; c.style.color = '';
+    c.textContent = '';
+  }
+  if (s === pasoPintado) c.classList.add('sonando'); else c.classList.remove('sonando');
+}
+
+function refrescarRejilla() {
+  for (let i = 0; i < PISTAS.length; i++)
+    for (let s = 0; s < PASOS; s++) pintarCelda(i, s);
+}
+
+function pintarColumna(paso) {
+  pasoPintado = paso;
+  for (let i = 0; i < PISTAS.length; i++) {
+    etiquetasDOM[i].classList.toggle('sonando', paso >= 0);
+    for (let s = 0; s < PASOS; s++) {
+      const c = celdasDOM[i][s];
+      if (s === paso) c.classList.add('sonando'); else c.classList.remove('sonando');
+    }
+  }
+}
+
+/* Clic en una celda: batería enciende/apaga; melódica cicla el grado.
+   De propina, la celda suena al activarla para oír lo que pusiste. */
+function alternarCelda(i, s) {
+  asegurarAudio();
+  const p = patron();
+  if (PISTAS[i].tipo === 'melodica') {
+    const max = escalaActual().notas.length;
+    p[i][s] = p[i][s] >= max ? 0 : p[i][s] + 1;
+  } else {
+    p[i][s] = p[i][s] > 0 ? 0 : 1;
+  }
+  pintarCelda(i, s);
+  guardar();
+  if (p[i][s] > 0) dispararPista(i, p[i][s], actx.currentTime);
+}
+
+/* =====================================================================
+   PATRONES — 8 ranuras, aleatorio, limpiar, exportar/importar
+   ===================================================================== */
+const slotsDOM = [];
+function construirSlots() {
+  const cont = document.getElementById('slotsPatrones');
+  for (let i = 0; i < 8; i++) {
+    const b = document.createElement('button');
+    b.className = 'btn btn-patron';
+    b.textContent = i + 1;
+    b.addEventListener('click', () => {
+      estado.patronActual = i;
+      guardar(); refrescarRejilla(); refrescarSlots();
+    });
+    cont.appendChild(b);
+    slotsDOM.push(b);
+  }
+  refrescarSlots();
+}
+function refrescarSlots() {
+  slotsDOM.forEach((b, i) => b.classList.toggle('activo', i === estado.patronActual));
+}
+
+/* Generador de patrones con densidad sensata: el bombo cae en los
+   tiempos fuertes, la caja marca el 2 y el 4, y lo melódico es parco. */
+function generarAleatorio() {
+  const p = patronVacio();
+  const azar = (prob) => Math.random() < prob;
+  const gradoAzar = () => { // la tónica manda; los demás grados, a medias
+    const n = escalaActual().notas.length;
+    return Math.random() < 0.45 ? 1 : 1 + Math.floor(Math.random() * n);
+  };
+  for (let s = 0; s < PASOS; s++) {
+    const fuerte = s % 4 === 0, par = s % 2 === 0;
+    if ((fuerte && azar(0.92)) || (!fuerte && azar(0.07))) p[INDICE_PISTA.bombo][s] = 1;
+    if ((s === 4 || s === 12) || azar(0.03)) p[INDICE_PISTA.caja][s] = azar(0.97) ? 1 : 0;
+    if ((par && azar(0.8)) || (!par && azar(0.22))) p[INDICE_PISTA.chat][s] = 1;
+    if (!par && azar(0.16)) p[INDICE_PISTA.ohat][s] = 1;
+    if ((par && azar(0.72)) || (!par && azar(0.15))) p[INDICE_PISTA.bajo][s] = gradoAzar();
+    if (azar(0.20)) p[INDICE_PISTA.melodia][s] = gradoAzar();
+    if (azar(0.16)) p[INDICE_PISTA.perc][s] = 1;
+  }
+  p[INDICE_PISTA.acorde][0] = 1;
+  if (azar(0.6)) p[INDICE_PISTA.acorde][8] = gradoAzar();
+  estado.patrones[estado.patronActual] = p;
+  guardar(); refrescarRejilla();
+}
+
+document.getElementById('btnAleatorio').addEventListener('click', generarAleatorio);
+document.getElementById('btnLimpiar').addEventListener('click', () => {
+  estado.patrones[estado.patronActual] = patronVacio();
+  guardar(); refrescarRejilla();
+});
+document.getElementById('btnExportar').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(estado, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'vibecaja-proyecto.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+const archivoImportar = document.getElementById('archivoImportar');
+document.getElementById('btnImportar').addEventListener('click', () => archivoImportar.click());
+archivoImportar.addEventListener('change', () => {
+  const archivo = archivoImportar.files[0];
+  if (!archivo) return;
+  const lector = new FileReader();
+  lector.onload = () => {
+    try {
+      const datos = JSON.parse(lector.result);
+      if (!datos || !Array.isArray(datos.patrones) || datos.patrones.length !== 8) throw new Error('formato');
+      estado = Object.assign(estadoPorDefecto(), datos);
+      guardar(); sincronizarControles(); refrescarRejilla(); refrescarSlots(); construirPads();
+    } catch (e) { alert('Ese archivo no es un proyecto de VibeCaja válido.'); }
+    archivoImportar.value = '';
+  };
+  lector.readAsText(archivo);
+});
+
+/* =====================================================================
+   MODO PADS — retícula 8×8 tipo launchpad.
+   Filas 1–2: percusión. Filas 3–8: notas de la escala en dos octavas,
+   de grave (abajo a la izquierda en orden de lectura) a agudo.
+   Mapeo de teclado: filas físicas 12345678 / QWERTYUI / ASDFGHJK /
+   ZXCVBNM, y con Mayúsculas para las filas 5–8.
+   ===================================================================== */
+const PADS_PERCUSION = [
+  { nombre: 'Bombo',    tecla: '1', codigo: '1', suena: t => tocarBombo(t) },
+  { nombre: 'Caja',     tecla: '2', codigo: '2', suena: t => tocarCaja(t) },
+  { nombre: 'Contrat.', tecla: '3', codigo: '3', suena: t => tocarHat(t, false) },
+  { nombre: 'Platillo', tecla: '4', codigo: '4', suena: t => tocarHat(t, true) },
+  { nombre: 'Clave',    tecla: '5', codigo: '5', suena: t => tocarPercusion(t) },
+  { nombre: 'Shaker',   tecla: '6', codigo: '6', suena: t => tocarShaker(t) },
+  { nombre: 'Tom grave',tecla: '7', codigo: '7', suena: t => tocarTom(t, 45) },
+  { nombre: 'Tom agudo',tecla: '8', codigo: '8', suena: t => tocarTom(t, 52) },
+  { nombre: 'Aplauso',  tecla: 'Q', codigo: 'q', suena: t => tocarAplauso(t) },
+  { nombre: 'Cencerro', tecla: 'W', codigo: 'w', suena: t => tocarCencerro(t) },
+  { nombre: 'Rim',      tecla: 'E', codigo: 'e', suena: t => tocarRim(t) },
+  { nombre: 'Crash',    tecla: 'R', codigo: 'r', suena: t => tocarCrash(t) },
+  { nombre: 'Bombo 2',  tecla: 'T', codigo: 't', suena: t => tocarTom(t, 38) },
+  { nombre: 'Caja 2',   tecla: 'Y', codigo: 'y', suena: t => tocarCaja(t) },
+  { nombre: 'Hat',      tecla: 'U', codigo: 'u', suena: t => tocarHat(t, false) },
+  { nombre: 'Shaker 2', tecla: 'I', codigo: 'i', suena: t => tocarShaker(t) }
+];
+/* Teclas de las filas de notas (3–8): dos bancos de tres filas físicas. */
+const TECLAS_NOTAS = [
+  ['a','s','d','f','g','h','j','k'],
+  ['z','x','c','v','b','n','m',','],
+  ['A','S','D','F','G','H','J','K'],
+  ['Z','X','C','V','B','N','M','<'],
+  ['9','0','o','p','[',']','\\','-'],
+  ['O','P','{','}','|','_','<','>']
+];
+
+const rejillaPads = document.getElementById('rejillaPads');
+const padsPorTecla = new Map();
+
+function secuenciaDosOctavas() {
+  const notas = escalaActual().notas;
+  const seq = [...notas, ...notas.map(n => n + 12), 24]; // dos octavas + tónica final
+  return seq;
+}
+
+function construirPads() {
+  rejillaPads.innerHTML = '';
+  padsPorTecla.clear();
+
+  PADS_PERCUSION.forEach(def => {
+    const pad = crearPad(def.nombre, def.tecla, 'percusion');
+    pad.addEventListener('pointerdown', ev => { ev.preventDefault(); dispararPad(pad, def.suena); });
+    padsPorTecla.set(def.codigo, { pad, suena: def.suena });
+    rejillaPads.appendChild(pad);
+  });
+
+  // 48 pads de notas: la secuencia de dos octavas se recorre en bucle,
+  // así la retícula asciende por filas sin salirse del rango.
+  const seq = secuenciaDosOctavas();
+  for (let f = 0; f < 6; f++) {
+    for (let c = 0; c < 8; c++) {
+      const n = f * 8 + c;
+      const midi = RAIZ + seq[n % seq.length];
+      const tecla = TECLAS_NOTAS[f][c];
+      const pad = crearPad(nombreNota(midi), tecla, 'nota' + (midi % 12 === RAIZ % 12 ? ' raiz' : ''));
+      const suena = t => tocarMelodia(t, midi);
+      pad.addEventListener('pointerdown', ev => { ev.preventDefault(); dispararPad(pad, suena); });
+      padsPorTecla.set(tecla.length === 1 && tecla >= 'A' && tecla <= 'Z' ? tecla : tecla, { pad, suena });
+      rejillaPads.appendChild(pad);
+    }
+  }
+}
+
+function crearPad(nombre, tecla, clase) {
+  const pad = document.createElement('button');
+  pad.className = 'pad ' + clase;
+  pad.innerHTML = `<span class="nombre">${nombre}</span><span class="tecla">${tecla}</span>`;
+  return pad;
+}
+
+function dispararPad(pad, suena) {
+  asegurarAudio();
+  suena(actx.currentTime);
+  pad.classList.add('disparado');
+  setTimeout(() => pad.classList.remove('disparado'), 160);
+}
+
+/* Teclado físico: se ignora si el foco está en un campo de texto. */
+window.addEventListener('keydown', ev => {
+  if (ev.repeat) return;
+  const destino = ev.target;
+  if (destino && (destino.tagName === 'INPUT' || destino.tagName === 'SELECT' || destino.tagName === 'TEXTAREA')) return;
+  const entrada = padsPorTecla.get(ev.key);
+  if (entrada) { ev.preventDefault(); dispararPad(entrada.pad, entrada.suena); }
+});
+
+/* =====================================================================
+   CONTROLES Y PESTAÑAS
+   ===================================================================== */
+const inBpm = document.getElementById('bpm'), inBpmNum = document.getElementById('bpmNum');
+const inSwing = document.getElementById('swing'), outSwing = document.getElementById('swingVal');
+const inVol = document.getElementById('volumen'), outVol = document.getElementById('volumenVal');
+const selEscala = document.getElementById('escala');
+
+function sincronizarControles() {
+  inBpm.value = estado.bpm; inBpmNum.value = estado.bpm;
+  inSwing.value = Math.round(estado.swing * 100); outSwing.textContent = Math.round(estado.swing * 100) + '%';
+  inVol.value = Math.round(estado.volumen * 100); outVol.textContent = Math.round(estado.volumen * 100) + '%';
+  selEscala.value = estado.escala;
+  if (master) master.gain.value = estado.volumen;
+}
+function fijarBpm(v) {
+  estado.bpm = Math.min(180, Math.max(60, Math.round(v) || 60));
+  inBpm.value = estado.bpm; inBpmNum.value = estado.bpm;
+  guardar();
+}
+inBpm.addEventListener('input', () => fijarBpm(+inBpm.value));
+inBpmNum.addEventListener('change', () => fijarBpm(+inBpmNum.value));
+inSwing.addEventListener('input', () => {
+  estado.swing = +inSwing.value / 100;
+  outSwing.textContent = inSwing.value + '%';
+  guardar();
+});
+inVol.addEventListener('input', () => {
+  estado.volumen = +inVol.value / 100;
+  outVol.textContent = inVol.value + '%';
+  if (master) master.gain.setTargetAtTime(estado.volumen, actx.currentTime, 0.02);
+  guardar();
+});
+selEscala.addEventListener('change', () => {
+  estado.escala = selEscala.value;
+  // Los grados que ya no caben en la escala nueva se recortan al máximo.
+  const max = escalaActual().notas.length;
+  estado.patrones.forEach(p => p.forEach(fila => fila.forEach((v, s) => { if (v > max) fila[s] = max; })));
+  guardar(); refrescarRejilla(); construirPads();
+});
+
+document.querySelectorAll('.pestana').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.pestana').forEach(b => b.classList.toggle('activa', b === btn));
+    document.getElementById('vista-secuenciador').classList.toggle('oculta', btn.dataset.vista !== 'secuenciador');
+    document.getElementById('vista-pads').classList.toggle('oculta', btn.dataset.vista !== 'pads');
+  });
+});
+
+/* =====================================================================
+   ARRANQUE
+   ===================================================================== */
+cargar();
+construirRejilla();
+construirSlots();
+construirPads();
+sincronizarControles();
+guardar();
+</script>
+</body>
+</html>

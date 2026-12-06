@@ -54,6 +54,30 @@
   }
   .btn-play:hover{background:#e7b654;}
   .btn-play.detener{background:#efe9f7; color:#241536;}
+  /* ---------- Grabación de mezcla ---------- */
+  .btn-rec{
+    background:var(--panel-2); color:var(--texto); border:1px solid var(--borde);
+    cursor:pointer; font-size:14px; font-weight:700; padding:11px 18px;
+    border-radius:8px; letter-spacing:.4px;
+  }
+  .btn-rec:hover{border-color:var(--dorado-suave);}
+  .btn-rec .punto{color:#e74c3c;}
+  .btn-rec.grabando{background:var(--peligro); border-color:var(--peligro); color:#fff;}
+  .btn-rec.grabando .punto{color:#fff;}
+  .fila-grabacion{
+    flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:10px;
+    border-top:1px solid var(--borde); padding-top:12px; margin-top:2px;
+  }
+  .fila-grabacion:empty{display:none;}
+  .estado-grab{color:var(--texto-tenue); font-size:13px;}
+  .aviso-grab{color:var(--dorado); font-size:13px; font-weight:600; line-height:1.5;}
+  .fila-grabacion audio{height:36px; max-width:100%;}
+  .btn-descarga{
+    background:var(--morado); color:#fff; border:1px solid var(--morado-claro);
+    border-radius:7px; padding:8px 13px; font-size:13px; font-weight:600;
+    text-decoration:none; cursor:pointer;
+  }
+  .btn-descarga:hover{border-color:var(--dorado);}
   .control{display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--texto-tenue); text-transform:uppercase; letter-spacing:.6px;}
   .control .fila{display:flex; align-items:center; gap:7px;}
   .control input[type=range]{width:110px; accent-color:var(--dorado); cursor:pointer;}
@@ -210,6 +234,7 @@
     </div>
     <div class="transporte">
       <button id="btnPlay" class="btn-play">▶ Reproducir</button>
+      <button id="btnGrabarMezcla" class="btn-rec"><span class="punto">●</span> Grabar mezcla</button>
       <div class="control">
         <label for="bpm">Tempo (BPM)</label>
         <div class="fila">
@@ -241,6 +266,14 @@
           </select>
         </div>
       </div>
+    </div>
+    <div class="fila-grabacion" id="filaGrabacion">
+      <span class="estado-grab" id="estadoGrab">Graba tu interpretación: el patrón sonando y tu voz por el micrófono a la vez. La voz no se oye por las bocinas (para que no se acople); solo queda en la grabación.</span>
+      <span class="aviso-grab oculta" id="avisoGrab"></span>
+      <button class="btn oculta" id="btnGrabarSinMic">Grabar sin micrófono</button>
+      <button class="btn oculta" id="btnCancelarGrab">Cancelar</button>
+      <audio id="audioGrab" class="oculta" controls></audio>
+      <a class="btn-descarga oculta" id="descargaGrab" download="vibecaja-mezcla.webm">⬇ Descargar grabación</a>
     </div>
   </header>
 
@@ -464,6 +497,8 @@ function nombreNota(midi) {
    ===================================================================== */
 let actx = null;          // AudioContext (se crea al primer gesto)
 let master = null;        // ganancia maestra → compresor → salida
+let compresorMaster = null; // compresor de la salida (también alimenta la grabación)
+let destinoGrabacion = null; // MediaStreamDestination: lo que se oye, listo para grabar
 let ecoEnvio = null;      // bus de eco para la melodía
 let buferRuido = null;    // búfer de ruido blanco reutilizable
 
@@ -477,9 +512,15 @@ function asegurarAudio() {
 
   master = actx.createGain();
   master.gain.value = estado.volumen;
-  const compresor = actx.createDynamicsCompressor();
-  compresor.threshold.value = -16; compresor.ratio.value = 5;
-  master.connect(compresor); compresor.connect(actx.destination);
+  compresorMaster = actx.createDynamicsCompressor();
+  compresorMaster.threshold.value = -16; compresorMaster.ratio.value = 5;
+  master.connect(compresorMaster); compresorMaster.connect(actx.destination);
+  // La misma señal que sale por las bocinas alimenta el destino de
+  // grabación de mezcla (ver «GRABACIÓN DE MEZCLA» más abajo).
+  if (typeof actx.createMediaStreamDestination === 'function') {
+    destinoGrabacion = actx.createMediaStreamDestination();
+    compresorMaster.connect(destinoGrabacion);
+  }
 
   // Eco simple por retardo con realimentación (para la melodía).
   const retardo = actx.createDelay(1.0);
@@ -521,39 +562,60 @@ function tocarBombo(t) {
   o.frequency.exponentialRampToValueAtTime(42, t + 0.11);
   const g = envolvente(t, 1.0, 0.26);
   o.connect(g); o.start(t); o.stop(t + 0.3);
+  // Armónico al doble de frecuencia: da cuerpo audible en bocinas chicas.
+  const o2 = oscilador('sine', 300, t);
+  o2.frequency.exponentialRampToValueAtTime(96, t + 0.08);
+  const g2 = envolvente(t, 0.32, 0.1);
+  o2.connect(g2); o2.start(t); o2.stop(t + 0.12);
+  // Clic de ataque: transient de ruido que marca el golpe en cualquier bocina.
+  const ruido = fuenteRuido(t, 0.015);
+  const f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1200;
+  const g3 = envolvente(t, 0.35, 0.015);
+  ruido.connect(f); f.connect(g3);
 }
 function tocarCaja(t) {
   const ruido = fuenteRuido(t, 0.14);
   const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.8;
-  const g = envolvente(t, 0.55, 0.13);
+  const g = envolvente(t, 0.95, 0.13);
   ruido.connect(f); f.connect(g);
   const cuerpo = oscilador('triangle', 190, t);
-  const g2 = envolvente(t, 0.4, 0.08);
+  const g2 = envolvente(t, 0.6, 0.08);
   cuerpo.connect(g2); cuerpo.start(t); cuerpo.stop(t + 0.1);
+  const cuerpo2 = oscilador('triangle', 340, t);
+  const g3 = envolvente(t, 0.35, 0.05);
+  cuerpo2.connect(g3); cuerpo2.start(t); cuerpo2.stop(t + 0.06);
 }
 function tocarHat(t, abierto) {
-  const ruido = fuenteRuido(t, abierto ? 0.34 : 0.05);
-  const f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7200;
-  const g = envolvente(t, abierto ? 0.32 : 0.28, abierto ? 0.34 : 0.05);
+  // Pasa-altos no tan extremo y más nivel: a 7.2 kHz con 0.28 de pico el
+  // sombrero casi no se oía en bocinas de teléfono.
+  const ruido = fuenteRuido(t, abierto ? 0.36 : 0.06);
+  const f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = abierto ? 6600 : 6000;
+  const g = envolvente(t, abierto ? 0.92 : 0.9, abierto ? 0.36 : 0.06);
   ruido.connect(f); f.connect(g);
 }
 function tocarBajo(t, midi) {
-  const o = oscilador('sawtooth', midiAFrecuencia(midi), t);
+  const frec = midiAFrecuencia(midi);
+  const o = oscilador('sawtooth', frec, t);
   const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 6;
-  f.frequency.setValueAtTime(850, t);
-  f.frequency.exponentialRampToValueAtTime(220, t + 0.2);
-  const g = envolvente(t, 0.5, 0.24);
+  f.frequency.setValueAtTime(1150, t);
+  f.frequency.exponentialRampToValueAtTime(240, t + 0.2);
+  const g = envolvente(t, 0.7, 0.24);
   o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.28);
+  // Cuerpo triangular a la fundamental: el bajo suena desde La1 (55 Hz) y
+  // la sierra sola, tras el pasa-bajos, quedaba flaca en bocinas chicas.
+  const cuerpo = oscilador('triangle', frec, t);
+  const g2 = envolvente(t, 0.42, 0.22);
+  cuerpo.connect(g2); cuerpo.start(t); cuerpo.stop(t + 0.26);
 }
 function tocarMelodia(t, midi) {
   const frec = midiAFrecuencia(midi);
-  const g = envolvente(t, 0.26, 0.3);
+  const g = envolvente(t, 0.88, 0.3);
   const o1 = oscilador('square', frec, t);
   const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600;
-  const gOnda = actx.createGain(); gOnda.gain.value = 0.55;
+  const gOnda = actx.createGain(); gOnda.gain.value = 0.6;
   o1.connect(f); f.connect(gOnda); gOnda.connect(g);
   const o2 = oscilador('triangle', frec, t);
-  const g2 = actx.createGain(); g2.gain.value = 0.5;
+  const g2 = actx.createGain(); g2.gain.value = 0.55;
   o2.connect(g2); g2.connect(g);
   // Una parte de la señal se va al eco.
   const gEco = actx.createGain(); gEco.gain.value = 0.5;
@@ -567,8 +629,10 @@ function tocarAcorde(t, grado) {
     const o = oscilador('triangle', midiAFrecuencia(midiDeGrado(RAIZ - 12, gd)), t);
     const g = actx.createGain();
     const dur = 0.9;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.13, t + 0.04);
+    // Ataque lineal y rápido: el arranque exponencial desde 0.0001 hacía
+    // que el acorde entrara sin presencia ("muy x").
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.27, t + 0.015);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g); g.connect(master);
     o.start(t); o.stop(t + dur + 0.05);
@@ -577,102 +641,161 @@ function tocarAcorde(t, grado) {
 function tocarPercusion(t) { // clave: chasquido corto y seco
   const o = oscilador('square', 1750, t);
   const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1750; f.Q.value = 9;
-  const g = envolvente(t, 0.4, 0.055);
+  const g = envolvente(t, 0.82, 0.055);
   o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.07);
+  // Cuerpo grave de la madera, para que no sea solo un "tic" agudo.
+  const o2 = oscilador('square', 1100, t);
+  const f2b = actx.createBiquadFilter(); f2b.type = 'bandpass'; f2b.frequency.value = 1100; f2b.Q.value = 7;
+  const g2b = envolvente(t, 0.46, 0.04);
+  o2.connect(f2b); f2b.connect(g2b); o2.start(t); o2.stop(t + 0.05);
   const ruido = fuenteRuido(t, 0.03);
   const f2 = actx.createBiquadFilter(); f2.type = 'highpass'; f2.frequency.value = 5000;
-  const g2 = envolvente(t, 0.15, 0.03);
+  const g2 = envolvente(t, 0.3, 0.03);
   ruido.connect(f2); f2.connect(g2);
 }
 
 /* Sonidos extra para los pads de percusión */
 function tocarShaker(t) {
-  const ruido = fuenteRuido(t, 0.11);
-  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 6300; f.Q.value = 1.1;
+  const ruido = fuenteRuido(t, 0.12);
+  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 6000; f.Q.value = 1.0;
   const g = actx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.34, t + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+  g.gain.exponentialRampToValueAtTime(1.18, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
   ruido.connect(f); f.connect(g); g.connect(master);
 }
 function tocarAplauso(t) {
   [0, 0.02, 0.045].forEach((desp, i) => {
     const ruido = fuenteRuido(t + desp, 0.05);
-    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 1.4;
-    const g = envolvente(t + desp, i === 2 ? 0.5 : 0.3, i === 2 ? 0.18 : 0.05);
+    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 1.0;
+    const g = envolvente(t + desp, i === 2 ? 1.45 : 0.95, i === 2 ? 0.2 : 0.05);
     ruido.connect(f); f.connect(g);
   });
 }
 function tocarCencerro(t) {
-  [542, 845].forEach(fr => {
+  [542, 845, 1240].forEach((fr, i) => {
     const o = oscilador('square', fr, t);
-    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = fr; f.Q.value = 12;
-    const g = envolvente(t, 0.22, 0.14);
-    o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.16);
+    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = fr; f.Q.value = 8;
+    const g = envolvente(t, i === 2 ? 0.36 : 0.56, 0.16);
+    o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.18);
   });
 }
 function tocarCrash(t) {
   const ruido = fuenteRuido(t, 1.1);
   const f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 5200;
-  const g = envolvente(t, 0.4, 1.1);
+  const g = envolvente(t, 0.62, 1.1);
   ruido.connect(f); f.connect(g);
+  // Capa media que le da cuerpo al brillo (el pasa-altos solo sonaba a aire).
+  const ruido2 = fuenteRuido(t, 0.5);
+  const f2 = actx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 3100; f2.Q.value = 0.7;
+  const g2 = envolvente(t, 0.36, 0.5);
+  ruido2.connect(f2); f2.connect(g2);
 }
 function tocarRim(t) {
+  // Rehacer: un solo tono filtrado muy estrecho sonaba a "tic" sin cuerpo.
   const o = oscilador('square', 1720, t);
-  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1720; f.Q.value = 14;
-  const g = envolvente(t, 0.3, 0.03);
-  o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.04);
+  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1720; f.Q.value = 8;
+  const g = envolvente(t, 0.95, 0.045);
+  o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.06);
+  const cuerpo = oscilador('square', 480, t);
+  const f2 = actx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 480; f2.Q.value = 5;
+  const g2 = envolvente(t, 0.85, 0.06);
+  cuerpo.connect(f2); f2.connect(g2); cuerpo.start(t); cuerpo.stop(t + 0.07);
+  const ruido = fuenteRuido(t, 0.02);
+  const f3 = actx.createBiquadFilter(); f3.type = 'bandpass'; f3.frequency.value = 4200; f3.Q.value = 1.2;
+  const g3 = envolvente(t, 0.55, 0.02);
+  ruido.connect(f3); f3.connect(g3);
 }
 
 /* --- Instrumentos nuevos de la v2 (pistas 9–24) --- */
 function tocarBombo808(t) { // bombo largo y grave, con caída de tono suave
   const o = oscilador('sine', 120, t);
   o.frequency.exponentialRampToValueAtTime(40, t + 0.28);
-  const g = envolvente(t, 0.95, 0.5);
+  const g = envolvente(t, 0.9, 0.5);
   o.connect(g); o.start(t); o.stop(t + 0.55);
+  // Armónicos 2.º y 3.º: un seno casi puro bajo 60 Hz NO se oye en la
+  // bocina del teléfono; los armónicos hacen percibir el tono grave
+  // (efecto de fundamental ausente) sin perder el carácter sub.
+  const o2 = oscilador('sine', 240, t);
+  o2.frequency.exponentialRampToValueAtTime(80, t + 0.28);
+  const g2 = envolvente(t, 0.42, 0.3);
+  o2.connect(g2); o2.start(t); o2.stop(t + 0.34);
+  const o3 = oscilador('triangle', 360, t);
+  o3.frequency.exponentialRampToValueAtTime(120, t + 0.2);
+  const g3 = envolvente(t, 0.2, 0.18);
+  o3.connect(g3); o3.start(t); o3.stop(t + 0.2);
+  const ruido = fuenteRuido(t, 0.012);
+  const f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1500;
+  const g4 = envolvente(t, 0.3, 0.012);
+  ruido.connect(f); f.connect(g4);
 }
 function tocarPandero(t) { // golpe de parche + cascabeles metálicos
   const ruido = fuenteRuido(t, 0.1);
   const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 6800; f.Q.value = 0.9;
-  const g = envolvente(t, 0.4, 0.1);
+  const g = envolvente(t, 0.82, 0.1);
   ruido.connect(f); f.connect(g);
-  [5230, 6710].forEach(fr => {
+  [5230, 6710, 7900].forEach(fr => {
     const o = oscilador('square', fr, t);
-    const fb = actx.createBiquadFilter(); fb.type = 'bandpass'; fb.frequency.value = fr; fb.Q.value = 18;
-    const gb = envolvente(t, 0.10, 0.07);
-    o.connect(fb); fb.connect(gb); o.start(t); o.stop(t + 0.09);
+    const fb = actx.createBiquadFilter(); fb.type = 'bandpass'; fb.frequency.value = fr; fb.Q.value = 12;
+    const gb = envolvente(t, 0.36, 0.09);
+    o.connect(fb); fb.connect(gb); o.start(t); o.stop(t + 0.11);
   });
+  // Golpe del parche: cuerpo grave breve bajo los cascabeles.
+  const parche = oscilador('sine', 320, t);
+  parche.frequency.exponentialRampToValueAtTime(180, t + 0.05);
+  const gp = envolvente(t, 0.42, 0.06);
+  parche.connect(gp); parche.start(t); parche.stop(t + 0.08);
 }
 function tocarConga(t, frec) { // membrana con ataque de ruido breve
   const o = oscilador('sine', frec * 1.35, t);
   o.frequency.exponentialRampToValueAtTime(frec, t + 0.06);
-  const g = envolvente(t, 0.55, 0.19);
+  const g = envolvente(t, 0.8, 0.19);
   o.connect(g); o.start(t); o.stop(t + 0.22);
+  // Segundo parcial: redondea la membrana y la hace audible en bocinas chicas.
+  const o2 = oscilador('sine', frec * 2.7, t);
+  o2.frequency.exponentialRampToValueAtTime(frec * 2, t + 0.05);
+  const g2p = envolvente(t, 0.3, 0.11);
+  o2.connect(g2p); o2.start(t); o2.stop(t + 0.13);
   const ruido = fuenteRuido(t, 0.02);
   const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = frec * 3; f.Q.value = 1.2;
-  const g2 = envolvente(t, 0.18, 0.02);
+  const g2 = envolvente(t, 0.26, 0.02);
   ruido.connect(f); f.connect(g2);
 }
 function tocarBongo(t) { // más agudo y corto que la conga
   const o = oscilador('sine', 560, t);
   o.frequency.exponentialRampToValueAtTime(430, t + 0.04);
-  const g = envolvente(t, 0.45, 0.09);
-  o.connect(g); o.start(t); o.stop(t + 0.11);
+  const g = envolvente(t, 0.74, 0.11);
+  o.connect(g); o.start(t); o.stop(t + 0.13);
+  const o2 = oscilador('sine', 1120, t);
+  o2.frequency.exponentialRampToValueAtTime(880, t + 0.03);
+  const g2 = envolvente(t, 0.32, 0.06);
+  o2.connect(g2); o2.start(t); o2.stop(t + 0.08);
+  const ruido = fuenteRuido(t, 0.015);
+  const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.2;
+  const g3 = envolvente(t, 0.22, 0.015);
+  ruido.connect(f); f.connect(g3);
 }
 function tocarClaves(t) { // madera más brillante que la clave original
   const o = oscilador('square', 2450, t);
   const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2450; f.Q.value = 10;
-  const g = envolvente(t, 0.38, 0.045);
+  const g = envolvente(t, 1.12, 0.045);
   o.connect(f); f.connect(g); o.start(t); o.stop(t + 0.06);
+  const o2 = oscilador('square', 1300, t);
+  const f2 = actx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1300; f2.Q.value = 7;
+  const g2 = envolvente(t, 0.58, 0.035);
+  o2.connect(f2); f2.connect(g2); o2.start(t); o2.stop(t + 0.05);
 }
 function tocarGuiro(t) { // raspado: ráfaga de chasquidos con el filtro subiendo
-  const golpes = 11;
+  // El ruido tras un pasa-banda estrecho pierde la mayor parte de su
+  // amplitud: hacen falta envolventes altas y banda más ancha para que
+  // el raspado se oiga de verdad (medido: era el sonido más débil).
+  const golpes = 13;
   for (let k = 0; k < golpes; k++) {
-    const tk = t + k * 0.02;
-    const ruido = fuenteRuido(tk, 0.016);
-    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 3;
-    f.frequency.value = 1300 + k * 130;
-    const g = envolvente(tk, 0.20, 0.016);
+    const tk = t + k * 0.018;
+    const ruido = fuenteRuido(tk, 0.02);
+    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2;
+    f.frequency.value = 1400 + k * 125;
+    const g = envolvente(tk, 1.6, 0.02);
     ruido.connect(f); f.connect(g);
   }
 }
@@ -681,37 +804,53 @@ function tocarMaraca(t) { // sacudida suave de ida y vuelta, más larga que el s
   const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 5400; f.Q.value = 1.0;
   const g = actx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.26, t + 0.03);
-  g.gain.exponentialRampToValueAtTime(0.10, t + 0.09);
-  g.gain.exponentialRampToValueAtTime(0.20, t + 0.12);
+  g.gain.exponentialRampToValueAtTime(0.78, t + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.3, t + 0.09);
+  g.gain.exponentialRampToValueAtTime(0.56, t + 0.12);
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
   ruido.connect(f); f.connect(g); g.connect(master);
 }
-function tocarSub(t, midi) { // subgrave casi puro, una octava bajo el bajo
-  const o = oscilador('sine', midiAFrecuencia(midi), t);
-  const o2 = oscilador('triangle', midiAFrecuencia(midi), t);
-  const g2 = actx.createGain(); g2.gain.value = 0.25;
-  const g = envolvente(t, 0.6, 0.3);
-  o.connect(g); o2.connect(g2); g2.connect(g);
-  o.start(t); o.stop(t + 0.34); o2.start(t); o2.stop(t + 0.34);
+function tocarSub(t, midi) { // subgrave con serie armónica audible
+  // La pista suena desde La0 (27.5 Hz): un seno casi puro a esa frecuencia
+  // es INAUDIBLE en casi cualquier bocina. Se conserva la fundamental como
+  // peso, pero el tono se percibe por sus armónicos 2.º, 3.º y 4.º
+  // (fundamental ausente): 55, 82.5 y 110 Hz sí los reproduce un teléfono.
+  const frec = midiAFrecuencia(midi);
+  const g = envolvente(t, 1.0, 0.36);
+  [[1, 0.55], [2, 0.5], [3, 0.32], [4, 0.18]].forEach(([mult, nivel]) => {
+    const o = oscilador('sine', frec * mult, t);
+    const gn = actx.createGain(); gn.gain.value = nivel;
+    o.connect(gn); gn.connect(g);
+    o.start(t); o.stop(t + 0.4);
+  });
+  const cuerpo = oscilador('triangle', frec * 2, t);
+  const g2 = actx.createGain(); g2.gain.value = 0.22;
+  cuerpo.connect(g2); g2.connect(g);
+  cuerpo.start(t); cuerpo.stop(t + 0.4);
 }
 function tocarPluck(t, midi) { // cuerda pulsada: brillo que se apaga rápido
   const frec = midiAFrecuencia(midi);
   const o = oscilador('triangle', frec, t);
   const o2 = oscilador('square', frec, t);
-  const g2 = actx.createGain(); g2.gain.value = 0.3;
+  const g2 = actx.createGain(); g2.gain.value = 0.38;
   const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 2;
   f.frequency.setValueAtTime(3200, t);
   f.frequency.exponentialRampToValueAtTime(420, t + 0.14);
-  const g = envolvente(t, 0.34, 0.17);
+  const g = envolvente(t, 0.62, 0.17);
   o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g);
   o.start(t); o.stop(t + 0.2); o2.start(t); o2.stop(t + 0.2);
+  // Destello una octava arriba, muy breve: el "pellizco" de la cuerda.
+  const o3 = oscilador('triangle', frec * 2, t);
+  const g3 = envolvente(t, 0.18, 0.05);
+  o3.connect(g3); o3.start(t); o3.stop(t + 0.06);
 }
 function tocarStab(t, grado) { // acorde corto y brillante, tipo golpe de metales
   [grado, grado + 2, grado + 4].forEach(gd => {
     const o = oscilador('sawtooth', midiAFrecuencia(midiDeGrado(RAIZ - 12, gd)), t);
-    const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2800;
-    const g = envolvente(t, 0.11, 0.16);
+    const f = actx.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(3400, t);
+    f.frequency.exponentialRampToValueAtTime(900, t + 0.14);
+    const g = envolvente(t, 0.44, 0.16);
     o.connect(f); f.connect(g);
     o.start(t); o.stop(t + 0.2);
   });
@@ -817,6 +956,7 @@ async function decodificarMuestra(n) {
 async function alternarGrabacion(n) {
   if (grabando === n) { detenerGrabacion(); return; }
   if (grabando >= 0) return;   // una grabación a la vez
+  if (grabandoMezcla) { ponerEstadoVoz(n, 'Hay una grabación de mezcla en curso: deténla primero.'); return; }
   if (!navigator.mediaDevices || !window.MediaRecorder) {
     ponerEstadoVoz(n, 'Este navegador no soporta grabación de audio.');
     return;
@@ -898,6 +1038,158 @@ function actualizarBotonesVoz() {
     f.btnE.disabled = !muestrasVoz[n];
   });
 }
+
+/* =====================================================================
+   GRABACIÓN DE MEZCLA — graba la interpretación completa: la salida
+   de la caja (master → compresor → destinoGrabacion, creado en
+   asegurarAudio) mezclada con el micrófono EN VIVO, para cantar o
+   hablar sobre el patrón. El micrófono entra SOLO al destino de
+   grabación: no se conecta a master ni a las bocinas, así que no hay
+   monitoreo ni retroalimentación (acople). Al detener, el audio queda
+   en la propia página: reproductor + botón de descarga.
+   ===================================================================== */
+let grabandoMezcla = false;
+let grabadoraMezcla = null, flujoMicMezcla = null, fuenteMicMezcla = null;
+let gananciaMicMezcla = null, trozosMezcla = [], cronometroMezcla = null;
+let inicioMezcla = 0, urlGrabacion = null;
+
+const btnGrabarMezcla = document.getElementById('btnGrabarMezcla');
+const estadoGrab = document.getElementById('estadoGrab');
+const avisoGrab = document.getElementById('avisoGrab');
+const btnGrabarSinMic = document.getElementById('btnGrabarSinMic');
+const btnCancelarGrab = document.getElementById('btnCancelarGrab');
+const audioGrab = document.getElementById('audioGrab');
+const descargaGrab = document.getElementById('descargaGrab');
+
+const soportaMezcla = () =>
+  !!window.MediaRecorder && typeof AudioContext !== 'undefined' &&
+  typeof AudioContext.prototype.createMediaStreamDestination === 'function';
+
+function ponerAvisoGrab(texto) {
+  avisoGrab.textContent = texto || '';
+  avisoGrab.classList.toggle('oculta', !texto);
+}
+function mostrarOfertaSinMic() {
+  btnGrabarSinMic.classList.remove('oculta');
+  btnCancelarGrab.classList.remove('oculta');
+}
+function ocultarOfertaSinMic() {
+  btnGrabarSinMic.classList.add('oculta');
+  btnCancelarGrab.classList.add('oculta');
+}
+
+async function alternarGrabacionMezcla() {
+  if (grabandoMezcla) { detenerGrabacionMezcla(); return; }
+  if (grabando >= 0) {
+    ponerAvisoGrab('Termina primero la grabación de voz que tienes en curso en «Mis voces».');
+    return;
+  }
+  if (!soportaMezcla()) {
+    ponerAvisoGrab('Este navegador no permite grabar la mezcla (sin MediaRecorder o sin salida de grabación de audio). El resto de la caja funciona igual.');
+    return;
+  }
+  ocultarOfertaSinMic();
+  ponerAvisoGrab('');
+  asegurarAudio();
+  if (!destinoGrabacion) {
+    ponerAvisoGrab('Este navegador no permite grabar la mezcla. El resto de la caja funciona igual.');
+    return;
+  }
+  // Primero el micrófono: si falla, se ofrece grabar solo la mezcla.
+  let flujo = null;
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    try { flujo = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { flujo = null; }
+  }
+  if (!flujo) {
+    ponerAvisoGrab('No se pudo usar el micrófono (sin permiso o no hay micrófono). Puedes grabar solo la mezcla, sin tu voz:');
+    mostrarOfertaSinMic();
+    return;
+  }
+  iniciarGrabacionMezcla(flujo);
+}
+
+function iniciarGrabacionMezcla(flujo) {
+  ocultarOfertaSinMic();
+  ponerAvisoGrab('');
+  flujoMicMezcla = flujo || null;
+  if (flujoMicMezcla) {
+    // Micrófono → ganancia → SOLO al destino de grabación (sin monitoreo).
+    fuenteMicMezcla = actx.createMediaStreamSource(flujoMicMezcla);
+    gananciaMicMezcla = actx.createGain();
+    gananciaMicMezcla.gain.value = 1.0;
+    fuenteMicMezcla.connect(gananciaMicMezcla);
+    gananciaMicMezcla.connect(destinoGrabacion);
+  }
+  trozosMezcla = [];
+  const tipos = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+  const tipo = tipos.find(tp => { try { return MediaRecorder.isTypeSupported(tp); } catch (e) { return false; } });
+  try {
+    grabadoraMezcla = new MediaRecorder(destinoGrabacion.stream, tipo ? { mimeType: tipo } : undefined);
+  } catch (e) {
+    cerrarMicMezcla();
+    ponerAvisoGrab('Este navegador no permite grabar la mezcla. El resto de la caja funciona igual.');
+    return;
+  }
+  grabadoraMezcla.ondataavailable = ev => { if (ev.data && ev.data.size) trozosMezcla.push(ev.data); };
+  grabadoraMezcla.onstop = finalizarMezcla;
+  try {
+    grabadoraMezcla.start(250);
+  } catch (e) {
+    cerrarMicMezcla();
+    ponerAvisoGrab('Este navegador no permite grabar la mezcla. El resto de la caja funciona igual.');
+    return;
+  }
+  grabandoMezcla = true;
+  inicioMezcla = Date.now();
+  btnGrabarMezcla.classList.add('grabando');
+  actualizarBotonMezcla();
+  cronometroMezcla = setInterval(actualizarBotonMezcla, 250);
+  estadoGrab.textContent = flujoMicMezcla
+    ? 'Grabando: el patrón y tu voz. Tu voz no sale por las bocinas; solo queda en la grabación.'
+    : 'Grabando solo la mezcla (sin micrófono).';
+  // Si el patrón no está sonando, arranca: la mezcla necesita música.
+  if (!reproduciendo) reproducir();
+}
+
+function actualizarBotonMezcla() {
+  const s = Math.floor((Date.now() - inicioMezcla) / 1000);
+  const mmss = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  btnGrabarMezcla.innerHTML = `<span class="punto">●</span> Detener · ${mmss}`;
+}
+
+function detenerGrabacionMezcla() {
+  if (grabadoraMezcla && grabadoraMezcla.state !== 'inactive') grabadoraMezcla.stop();
+}
+
+function cerrarMicMezcla() {
+  if (fuenteMicMezcla) { try { fuenteMicMezcla.disconnect(); } catch (e) {} fuenteMicMezcla = null; }
+  if (gananciaMicMezcla) { try { gananciaMicMezcla.disconnect(); } catch (e) {} gananciaMicMezcla = null; }
+  if (flujoMicMezcla) { flujoMicMezcla.getTracks().forEach(p => p.stop()); flujoMicMezcla = null; }
+}
+
+function finalizarMezcla() {
+  clearInterval(cronometroMezcla);
+  grabandoMezcla = false;
+  cerrarMicMezcla();
+  btnGrabarMezcla.classList.remove('grabando');
+  btnGrabarMezcla.innerHTML = '<span class="punto">●</span> Grabar mezcla';
+  const tipo = (grabadoraMezcla && grabadoraMezcla.mimeType) || 'audio/webm';
+  const blob = new Blob(trozosMezcla, { type: tipo });
+  if (urlGrabacion) URL.revokeObjectURL(urlGrabacion);
+  urlGrabacion = URL.createObjectURL(blob);
+  audioGrab.src = urlGrabacion;
+  audioGrab.classList.remove('oculta');
+  const ext = tipo.includes('mp4') ? 'm4a' : (tipo.includes('ogg') ? 'ogg' : 'webm');
+  descargaGrab.href = urlGrabacion;
+  descargaGrab.download = 'vibecaja-mezcla.' + ext;
+  descargaGrab.classList.remove('oculta');
+  estadoGrab.textContent = 'Grabación lista: escúchala aquí o descárgala.';
+}
+
+btnGrabarMezcla.addEventListener('click', alternarGrabacionMezcla);
+btnGrabarSinMic.addEventListener('click', () => { asegurarAudio(); iniciarGrabacionMezcla(null); });
+btnCancelarGrab.addEventListener('click', () => { ocultarOfertaSinMic(); ponerAvisoGrab(''); });
 
 /* =====================================================================
    SECUENCIADOR — programador con lookahead.
